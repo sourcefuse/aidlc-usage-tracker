@@ -10,6 +10,12 @@ import type {
   Attribution,
   AuditEvent,
   DeveloperReport,
+  History,
+  HistoryActivityDay,
+  HistoryEvent,
+  HistoryLocation,
+  HistoryOwner,
+  HistoryUsageSnapshot,
   Identity,
   IntentReport,
   Report,
@@ -55,6 +61,11 @@ const LIFECYCLE_EVENTS = new Set([
   "STAGE_COMPLETED",
 ]);
 
+/** Events kept individually in `history.events`; every event type still counts in `activity_days`. */
+const HISTORY_EVENTS = new Set([...LIFECYCLE_EVENTS, "SESSION_STARTED", "SESSION_RESUMED"]);
+/** AI-DLC stage identifiers are short slugs; anything else is dropped rather than echoed. */
+const STAGE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
 export function buildReport(workspace: AidlcWorkspace, options: ReportOptions): Report {
   const warnings: string[] = [];
   if (!workspace.hasAidlc()) warnings.push("No aidlc/spaces directory found; is this an AI-DLC repository?");
@@ -93,6 +104,8 @@ export function buildReport(workspace: AidlcWorkspace, options: ReportOptions): 
 
   const { intents, statusByKey } = buildIntents(shards, registries, bucketOf);
   const developers = buildDevelopers(shards, people, statusByKey, options);
+  // Built last so People resolves identities in the same order as before history existed.
+  const history = buildHistory(shards, people, registries, developers, options.roster !== null);
 
   return {
     schema_version: SCHEMA_VERSION,
@@ -112,6 +125,7 @@ export function buildReport(workspace: AidlcWorkspace, options: ReportOptions): 
       usage: s.account.total,
       flags: [...s.account.flags].sort(),
     })),
+    history,
   };
 }
 
@@ -132,16 +146,26 @@ function toRegistry(document: unknown): Map<string, RegistryRow> {
   return rows;
 }
 
+interface PersonEntry {
+  /** Stable developer id; see `HistoryDeveloper.developer_id`. */
+  id: string;
+  github: string | null;
+  emails: Set<string>;
+  onRoster: boolean;
+}
+
 /** Maps git identities to developer display keys, roster members first. */
 class People {
-  readonly entries = new Map<string, { github: string | null; emails: Set<string>; onRoster: boolean }>();
+  readonly entries = new Map<string, PersonEntry>();
   private readonly byIdentity = new Map<string, string>();
   private readonly roster: RosterMember[] | null;
 
   constructor(roster: RosterMember[] | null) {
     this.roster = roster;
-    for (const m of roster ?? [])
-      this.entries.set(m.name, { github: m.github, emails: new Set(m.emails), onRoster: true });
+    for (const m of roster ?? []) {
+      const id = m.github ? `github:${m.github.toLowerCase()}` : (m.emails[0] ?? `roster:${m.name}`);
+      this.entries.set(m.name, { id, github: m.github, emails: new Set(m.emails), onRoster: true });
+    }
   }
 
   resolve(id: Identity): string {
@@ -151,7 +175,7 @@ class People {
     let key = member ? member.name : id.name || id.login || id.email;
     // Two different people with the same display name stay separate.
     if (!member && this.entries.has(key) && !this.entries.get(key)?.emails.has(id.email)) key = id.email;
-    const entry = this.entries.get(key) ?? { github: null, emails: new Set<string>(), onRoster: false };
+    const entry = this.entries.get(key) ?? { id: id.key, github: null, emails: new Set<string>(), onRoster: false };
     if (!id.login) entry.emails.add(id.email);
     entry.github ??= id.login;
     this.entries.set(key, entry);
@@ -260,6 +284,7 @@ function buildDevelopers(
       const recent = activity.filter(inPeriod);
       const intentKeys = [...(st?.intents ?? [])];
       return {
+        developer_id: info.id,
         developer,
         github: info.github,
         emails: [...info.emails].sort(),
@@ -280,6 +305,100 @@ function buildDevelopers(
         lifetime_usage: st?.usage ?? null,
       };
     });
+}
+
+/**
+ * All-time history for date-filterable dashboards. Every record keeps its owner (stable id,
+ * or the ambiguous/unattributed bucket) and location, so consumers can filter by any date
+ * range and regroup by developer, intent or stage without re-reading the audit files.
+ */
+function buildHistory(
+  shards: Shard[],
+  people: People,
+  registries: Map<string, Map<string, RegistryRow>>,
+  developers: DeveloperReport[],
+  rosterConfigured: boolean,
+): History {
+  const events: HistoryEvent[] = [];
+  const activityDays: HistoryActivityDay[] = [];
+  const snapshots: HistoryUsageSnapshot[] = [];
+  let first: string | null = null;
+  let last: string | null = null;
+
+  for (const s of shards) {
+    const owner = ownerOf(s, people);
+    const location: HistoryLocation = {
+      space: s.space,
+      intent_id: s.intentDir ? (registries.get(s.space)?.get(s.intentDir)?.uuid ?? s.intentDir) : null,
+      intent_dir: s.intentDir,
+      audit_file: s.path,
+    };
+    const days = new Map<string, HistoryActivityDay>();
+    for (const e of [...s.events].sort(byTime)) {
+      first = minIso(first, e.timestamp);
+      last = maxIso(last, e.timestamp);
+      const day = e.timestamp.slice(0, 10);
+      const row = days.get(day);
+      if (row) {
+        row.events++;
+        row.last_at = e.timestamp;
+      } else {
+        days.set(day, { ...owner, ...location, day, events: 1, first_at: e.timestamp, last_at: e.timestamp });
+      }
+      const stage = e.stage && STAGE_NAME.test(e.stage) ? e.stage : null;
+      if (HISTORY_EVENTS.has(e.event)) events.push({ ...owner, ...location, at: e.timestamp, event: e.event, stage });
+      if (e.usage && (e.event === "STAGE_COMPLETED" || e.event === "WORKFLOW_COMPLETED")) {
+        snapshots.push({
+          ...owner,
+          ...location,
+          at: e.timestamp,
+          scope: e.event === "STAGE_COMPLETED" ? "stage" : "workflow",
+          stage,
+          usage: { ...e.usage },
+        });
+      }
+    }
+    activityDays.push(...days.values());
+  }
+
+  // Stable sorts: equal timestamps keep audit-file order, then position within the file.
+  events.sort((a, b) => compareStrings(a.at, b.at));
+  snapshots.sort((a, b) => compareStrings(a.at, b.at));
+  activityDays.sort((a, b) => compareStrings(a.day, b.day) || compareStrings(a.audit_file, b.audit_file));
+
+  return {
+    roster_configured: rosterConfigured,
+    first_event_at: first,
+    last_event_at: last,
+    developers: developers.map((d) => ({
+      developer_id: d.developer_id,
+      developer: d.developer,
+      github: d.github,
+      emails: d.emails,
+      on_roster: people.entries.get(d.developer)?.onRoster ?? false,
+      first_activity: d.first_activity,
+      last_activity: d.last_activity,
+    })),
+    events,
+    activity_days: activityDays,
+    usage_snapshots: snapshots,
+  };
+}
+
+function ownerOf(s: Shard, people: People): HistoryOwner {
+  if (s.attribution !== "attributed") {
+    return {
+      developer_id: null,
+      developer: s.attribution === "ambiguous" ? AMBIGUOUS : UNATTRIBUTED,
+      attribution: s.attribution,
+    };
+  }
+  const developer = people.resolve(s.authors[0]);
+  return { developer_id: people.entries.get(developer)?.id ?? null, developer, attribution: "attributed" };
+}
+
+function compareStrings(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function endsParked(group: Shard[]): boolean {
