@@ -73,6 +73,8 @@ export interface IntentReport {
 }
 
 export interface DeveloperReport {
+  /** Stable identifier (see `HistoryDeveloper.developer_id`). Added in v0.2; additive. */
+  developer_id: string;
   developer: string;
   github: string | null;
   emails: string[];
@@ -106,4 +108,76 @@ export interface Report {
   intents: IntentReport[];
   developers: DeveloperReport[];
   audit_files: AuditFileReport[];
+  /** All-time normalised history, independent of `period`. Added in v0.2; additive. */
+  history: History;
+}
+
+/**
+ * Who a history record belongs to. Attributed records carry the developer's stable id;
+ * ambiguous and unattributed records have a null id and the `(ambiguous)` /
+ * `(unattributed)` bucket as `developer`, so they are never merged into a person.
+ */
+export interface HistoryOwner {
+  developer_id: string | null;
+  developer: string;
+  attribution: Attribution;
+}
+
+/** Where a history record was recorded: the space, the intent (null at space level) and the audit file. */
+export interface HistoryLocation {
+  space: string;
+  /** Registry UUID when registered, otherwise the intent directory name; null for space-level files. */
+  intent_id: string | null;
+  intent_dir: string | null;
+  /** Repository-relative audit file path; joins to `audit_files[].path`. */
+  audit_file: string;
+}
+
+export interface HistoryDeveloper {
+  /**
+   * Stable identifier: `github:<login>` when a GitHub login is known, otherwise the
+   * lower-cased email, otherwise `roster:<name>` for roster members with neither.
+   */
+  developer_id: string;
+  developer: string;
+  github: string | null;
+  emails: string[];
+  on_roster: boolean;
+  first_activity: string | null;
+  last_activity: string | null;
+}
+
+/** One timestamped session, stage or workflow lifecycle event. */
+export interface HistoryEvent extends HistoryOwner, HistoryLocation {
+  at: string;
+  event: string;
+  stage: string | null;
+}
+
+/** All recorded audit events of one audit file on one UTC day, of any event type. */
+export interface HistoryActivityDay extends HistoryOwner, HistoryLocation {
+  /** UTC calendar day, `YYYY-MM-DD`. */
+  day: string;
+  events: number;
+  first_at: string;
+  last_at: string;
+}
+
+/** One cumulative usage snapshot exactly as recorded (repeated snapshots are all kept). */
+export interface HistoryUsageSnapshot extends HistoryOwner, HistoryLocation {
+  at: string;
+  /** `stage` for STAGE_COMPLETED snapshots, `workflow` for WORKFLOW_COMPLETED snapshots. */
+  scope: "stage" | "workflow";
+  stage: string | null;
+  usage: Usage;
+}
+
+export interface History {
+  roster_configured: boolean;
+  first_event_at: string | null;
+  last_event_at: string | null;
+  developers: HistoryDeveloper[];
+  events: HistoryEvent[];
+  activity_days: HistoryActivityDay[];
+  usage_snapshots: HistoryUsageSnapshot[];
 }
