@@ -181,3 +181,176 @@ export interface History {
   activity_days: HistoryActivityDay[];
   usage_snapshots: HistoryUsageSnapshot[];
 }
+
+// ---------------------------------------------------------------------------
+// Period analytics (src/analytics.ts)
+// ---------------------------------------------------------------------------
+
+/** Named periods ending on the anchor day (inclusive), or all available history. */
+export type PeriodPreset = "7d" | "30d" | "90d" | "all";
+
+/** Inclusive range of whole UTC days; each bound is a `YYYY-MM-DD` date or an ISO timestamp (truncated to its UTC day). */
+export interface PeriodRange {
+  from: string | Date;
+  to: string | Date;
+}
+
+/**
+ * Usage recorded in a period: the change in cumulative snapshots, not necessarily the exact
+ * consumption on those dates. `usage` is null when nothing could be calculated reliably.
+ */
+export interface PeriodUsage {
+  usage: Usage | null;
+  /** True when some contributing audit file's figure is missing, a lower or upper bound, or pending. */
+  partial: boolean;
+  /**
+   * Data-quality flags of the contributing audit files:
+   * `baseline_missing`, `usage_pending`, `ledger_reset`, `usage_decreased`, `inconsistent_snapshots`.
+   */
+  flags: string[];
+}
+
+export interface PeriodEventCounts {
+  sessions_started: number;
+  sessions_resumed: number;
+  workflows_started: number;
+  workflows_parked: number;
+  workflows_unparked: number;
+  workflows_completed: number;
+  stages_started: number;
+  stages_completed: number;
+}
+
+export interface PeriodStageActivity {
+  stage: string;
+  started: number;
+  completed: number;
+}
+
+export interface PeriodDay {
+  day: string;
+  active_developers: number;
+  events: number;
+  sessions: number;
+  stages_completed: number;
+}
+
+export interface PeriodWeek {
+  /** Monday of the ISO week (UTC). */
+  week_start: string;
+  /** Days of this week that fall inside the period (partial weeks at the edges). */
+  days_in_period: number;
+  active_developers: number;
+  events: number;
+  sessions: number;
+  stages_completed: number;
+}
+
+export type PeriodDeveloperStatus = "active" | "previously_active" | "no_recorded_activity";
+
+export interface PeriodDeveloper {
+  developer_id: string;
+  developer: string;
+  on_roster: boolean;
+  /**
+   * `active`: recorded activity in the period; `previously_active`: activity only before it;
+   * `no_recorded_activity`: nothing recorded on `main` up to the end of the period.
+   */
+  status: PeriodDeveloperStatus;
+  active_days: number;
+  first_activity: string | null;
+  last_activity: string | null;
+  events: number;
+  milestones: PeriodEventCounts;
+  implementations: number;
+  implementations_completed: number;
+  daily_activity: { day: string; events: number }[];
+  usage: PeriodUsage;
+  /** Lifetime usage from the main report, for comparison. Never mixed into `usage`. */
+  lifetime_usage: Usage | null;
+}
+
+export interface PeriodImplementationDeveloper extends HistoryOwner {
+  events: number;
+  usage: PeriodUsage;
+}
+
+export interface PeriodImplementation {
+  space: string;
+  intent_id: string;
+  slug: string;
+  dir_name: string;
+  registered: boolean;
+  /** Status as of report generation, not as of the period. */
+  current_status: string;
+  started_before_period: boolean;
+  completed_in_period: boolean;
+  first_activity: string;
+  last_activity: string;
+  /** Attributed developers active on this implementation in the period. */
+  contributors: string[];
+  events: number;
+  milestones: PeriodEventCounts;
+  stages: PeriodStageActivity[];
+  usage: PeriodUsage;
+  by_developer: PeriodImplementationDeveloper[];
+  lifetime_usage: Usage | null;
+  lifetime_usage_partial: boolean;
+}
+
+export interface PeriodProject {
+  /** Roster size; null without a roster. */
+  team_size: number | null;
+  /** Attributed developers (on the roster or not) with activity in the period. */
+  active_developers: number;
+  active_on_roster: number | null;
+  active_not_on_roster: number;
+  /** `active_on_roster / team_size` as a percentage; null without a roster or with an empty one. */
+  adoption_pct: number | null;
+  /** Counted among roster members when a roster is configured, otherwise among all known developers. */
+  previously_active: number;
+  no_recorded_activity: number;
+  events: number;
+  milestones: PeriodEventCounts;
+  implementations_worked_on: number;
+  implementations_completed: number;
+  stages: PeriodStageActivity[];
+  daily: PeriodDay[];
+  weekly: PeriodWeek[];
+  usage: PeriodUsage;
+  /** Parts of `usage` from audit files with more than one or no attributable author. */
+  ambiguous_usage: PeriodUsage;
+  unattributed_usage: PeriodUsage;
+  data_quality: {
+    ambiguous_events: number;
+    unattributed_events: number;
+    unregistered_implementations: number;
+  };
+}
+
+export interface PeriodReport {
+  period: {
+    from: string;
+    to: string;
+    days: number;
+    /** Inclusive start instant. */
+    start: string;
+    /** Exclusive end instant (midnight after `to`). */
+    end: string;
+  };
+  coverage: {
+    history_from: string | null;
+    history_to: string | null;
+    /** True when the period starts before the first recorded event (nothing earlier exists). */
+    starts_before_history: boolean;
+    /** True when the period ends after the last recorded event. */
+    ends_after_history: boolean;
+    /** True when no audit event falls in the period. */
+    empty: boolean;
+  };
+  roster_configured: boolean;
+  project: PeriodProject;
+  developers: PeriodDeveloper[];
+  implementations: PeriodImplementation[];
+  warnings: string[];
+}

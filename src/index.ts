@@ -3,6 +3,7 @@
 
 /** Public API for programmatic use and future integrations. */
 export { accountShard, addUsage, tokenTotal } from "./accounting.ts";
+export { generatePeriodReport, type PeriodOptions, type PeriodReportInput, resolvePeriod } from "./analytics.ts";
 export { parseAuditShard } from "./audit.ts";
 export { main, parseSince } from "./cli.ts";
 export { normaliseIdentity, parseRoster } from "./identity.ts";

@@ -269,6 +269,74 @@ Timestamps are UTC. A row with no recorded activity in a range means **no record
 that the person didn't use AI-DLC. Free-text audit fields are never included, and stage names that aren't
 plain identifiers are left blank.
 
+## Period analytics
+
+`src/analytics.ts` calculates project, developer and implementation metrics for any date range from a
+report's `history`, without re-reading audit files or regenerating the report. It imports nothing from
+Node.js, so a dashboard can bundle it and run the same code in the browser on a downloaded
+`usage-report.json`.
+
+```ts
+import { generatePeriodReport } from "./src/analytics.ts";
+
+const report = JSON.parse(await (await fetch("usage-report.json")).text());
+generatePeriodReport(report, "30d"); // or "7d", "90d", "all"
+generatePeriodReport(report, { from: "2026-01-01", to: "2026-03-31" });
+```
+
+### Periods
+
+- **Periods are whole UTC days, with both ends included.** `{ from: "2026-01-01", to: "2026-01-31" }` covers
+  `2026-01-01T00:00:00Z` up to, but not including, `2026-02-01T00:00:00Z`. Timestamps and `Date`s are
+  truncated to their UTC day.
+- **Presets end on the report's `generated_at` day** (or `options.now`): `7d` is that day and the six before
+  it. `all` runs from the first to the last recorded event.
+- **Invalid dates, a start after the end, and periods over 3,660 days are rejected** with a `RangeError`.
+- **A period without activity returns zeros, not an error.** `coverage` says whether the period lies
+  outside the recorded history.
+
+### Metric definitions
+
+| Metric | Definition |
+| --- | --- |
+| Active developer | An attributed developer with **any** recorded audit event in the period. |
+| `team_size`, `adoption_pct` | Roster size, and active roster members as a share of it. Both are `null` without a roster; `active_developers` then reports observed participation. The roster is today's roster, not historical team membership. |
+| `previously_active` | Activity before the period but none in it. Counted among roster members, or among all known developers without a roster. |
+| `no_recorded_activity` | Nothing recorded on `main` up to the end of the period. This doesn't prove the person didn't use AI-DLC. |
+| Developer `status` | `active`, `previously_active` or `no_recorded_activity`, by the same rules. |
+| Sessions, milestones | `SESSION_STARTED` / `SESSION_RESUMED`, workflow start, park, unpark and complete, and stage start and complete events in the period. |
+| Implementations worked on | Intents with any activity in the period, including ones started before it (`started_before_period`). |
+| Implementations completed | Intents with a `WORKFLOW_COMPLETED` event in the period. A developer's count covers intents they were active on in the period. |
+| `current_status` | The intent's status when the report was generated, not during the period. |
+| `daily`, `weekly` | Every day of the period, and ISO weeks starting on Monday. Edge weeks give their `days_in_period`. |
+
+Ambiguous and unattributed activity is never counted as a developer. It is reported in
+`project.data_quality`, `project.ambiguous_usage` and `project.unattributed_usage`, and as its own
+`by_developer` rows.
+
+### Usage for a period
+
+AI-DLC snapshots are cumulative, so summing them double-counts. For each audit file, the tracker works out
+the ledger just before the period and at its end, using the same rules as the lifetime totals (latest
+snapshot per stage and per workflow, the larger of the two). It then reports the difference. Consecutive
+periods add up to the lifetime total, and `all` equals it. Lifetime figures stay in separate
+`lifetime_usage` fields.
+
+Period usage is the **recorded change** in the snapshots, not exactly what was used on those dates: usage
+shows up when a stage or workflow completes. `usage: null` means unavailable, never 0. `partial: true`
+comes with one or more flags:
+
+| Flag | Meaning |
+| --- | --- |
+| `usage_pending` | Activity after the file's last snapshot in the period. With no snapshot at all, usage is `null`. |
+| `baseline_missing` | Activity before the period but no earlier snapshot, so the figure may include earlier usage. |
+| `ledger_reset` | A snapshot fell below an earlier one after the baseline. It isn't reconstructed; usage is `null`. |
+| `usage_decreased` | A reset with no earlier baseline. The latest snapshot is used, as in the lifetime totals. |
+| `inconsistent_snapshots` | A field would be negative, for example when the ledger switches between the stage and workflow totals. Usage is `null`. |
+
+Project usage covers implementation audit files only, so it reconciles with the sum of implementations.
+Cost is the change in the priced portion, and `hasUnpriced` carries over from the ledger.
+
 ## Run it locally
 
 You need Node.js 22.18 or later. There's no `npm install` and no build step:
