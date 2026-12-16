@@ -230,6 +230,22 @@ describe("historical usage accounting", () => {
     );
   });
 
+  it("keeps redacted stage names distinct when accounting period usage", () => {
+    const r = single(
+      stageDone("2026-01-02T01:00:00Z", "Stage one: secret", usage(1, 1, 1, 1, "1.00")),
+      stageDone("2026-01-05T01:00:00Z", "Stage two: secret", usage(1, 1, 1, 1, "2.00")),
+    );
+    assert.deepEqual(
+      r.history.usage_snapshots.map((s) => [s.stage, s.stage_key]),
+      [
+        [null, "#1"],
+        [null, "#2"],
+      ],
+    );
+    assert.equal(cost(generatePeriodReport(r, "all").project.usage), 3, "both stages count, as in the lifetime total");
+    assert.equal(cost(period(r, "2026-01-04", "2026-01-05").project.usage), 2);
+  });
+
   it("reports genuine zero, distinct from unavailable usage", () => {
     const r = single(
       stageDone("2026-01-02T01:00:00Z", "a", usage(1, 1, 1, 1, "1.00")),
