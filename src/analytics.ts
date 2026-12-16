@@ -352,7 +352,8 @@ function ledgerAt(snapshots: HistoryUsageSnapshot[]): Usage | null {
   const events: AuditEvent[] = snapshots.map((s, index) => ({
     event: s.scope === "stage" ? "STAGE_COMPLETED" : "WORKFLOW_COMPLETED",
     timestamp: s.at,
-    stage: s.stage,
+    // stage_key, not stage: redacted stage names are null but must stay distinct.
+    stage: s.stage_key,
     usage: s.usage,
     index,
   }));
@@ -361,7 +362,7 @@ function ledgerAt(snapshots: HistoryUsageSnapshot[]): Usage | null {
 
 function decreased(before: HistoryUsageSnapshot[], within: HistoryUsageSnapshot[]): boolean {
   const latest = new Map<string, number>();
-  const scope = (s: HistoryUsageSnapshot) => (s.scope === "workflow" ? "workflow" : `stage:${s.stage}`);
+  const scope = (s: HistoryUsageSnapshot) => (s.scope === "workflow" ? "workflow" : `stage:${s.stage_key}`);
   for (const s of before) latest.set(scope(s), tokenTotal(s.usage));
   for (const s of within) {
     const previous = latest.get(scope(s));
