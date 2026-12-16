@@ -36,7 +36,8 @@ export interface ReportOptions {
   roster: RosterMember[] | null;
 }
 
-interface Shard {
+/** One audit file with its parsed events, accounting and git attribution. Exported for tests. */
+export interface Shard {
   path: string;
   space: string;
   intentDir: string | null;
@@ -154,17 +155,30 @@ interface PersonEntry {
   onRoster: boolean;
 }
 
-/** Maps git identities to developer display keys, roster members first. */
-class People {
+/**
+ * Maps git identities to developer display keys, roster members first. Roster members who
+ * share a display name stay separate: each gets `Name (login)` (or its first email) as key.
+ */
+export class People {
   readonly entries = new Map<string, PersonEntry>();
   private readonly byIdentity = new Map<string, string>();
   private readonly roster: RosterMember[] | null;
+  private readonly memberKeys = new Map<RosterMember, string>();
 
   constructor(roster: RosterMember[] | null) {
     this.roster = roster;
-    for (const m of roster ?? []) {
-      const id = m.github ? `github:${m.github.toLowerCase()}` : (m.emails[0] ?? `roster:${m.name}`);
-      this.entries.set(m.name, { id, github: m.github, emails: new Set(m.emails), onRoster: true });
+    const nameCount = new Map<string, number>();
+    for (const m of roster ?? []) nameCount.set(m.name, (nameCount.get(m.name) ?? 0) + 1);
+    const ids = new Set<string>();
+    for (const [i, m] of (roster ?? []).entries()) {
+      const handle = m.github ?? m.emails[0] ?? `#${i + 1}`;
+      let key = (nameCount.get(m.name) ?? 0) > 1 ? `${m.name} (${handle})` : m.name;
+      if (this.entries.has(key)) key = `${m.name} (#${i + 1})`;
+      let id = m.github ? `github:${m.github.toLowerCase()}` : (m.emails[0] ?? `roster:${m.name}`);
+      if (ids.has(id)) id = `roster:${key}`;
+      ids.add(id);
+      this.memberKeys.set(m, key);
+      this.entries.set(key, { id, github: m.github, emails: new Set(m.emails), onRoster: true });
     }
   }
 
@@ -172,7 +186,7 @@ class People {
     const known = this.byIdentity.get(id.key);
     if (known) return known;
     const member = findRosterMember(this.roster, id);
-    let key = member ? member.name : id.name || id.login || id.email;
+    let key = member ? (this.memberKeys.get(member) as string) : id.name || id.login || id.email;
     // Two different people with the same display name stay separate.
     if (!member && this.entries.has(key) && !this.entries.get(key)?.emails.has(id.email)) key = id.email;
     const entry = this.entries.get(key) ?? { id: id.key, github: null, emails: new Set<string>(), onRoster: false };
@@ -312,7 +326,7 @@ function buildDevelopers(
  * or the ambiguous/unattributed bucket) and location, so consumers can filter by any date
  * range and regroup by developer, intent or stage without re-reading the audit files.
  */
-function buildHistory(
+export function buildHistory(
   shards: Shard[],
   people: People,
   registries: Map<string, Map<string, RegistryRow>>,
@@ -334,6 +348,14 @@ function buildHistory(
       audit_file: s.path,
     };
     const days = new Map<string, HistoryActivityDay>();
+    // Redacted stage names get an opaque per-file ordinal; `#` can't start a real stage name.
+    const redactedKeys = new Map<string, string>();
+    const keyOf = (raw: string): string => {
+      if (STAGE_NAME.test(raw)) return raw;
+      const key = redactedKeys.get(raw) ?? `#${redactedKeys.size + 1}`;
+      redactedKeys.set(raw, key);
+      return key;
+    };
     for (const e of [...s.events].sort(byTime)) {
       first = minIso(first, e.timestamp);
       last = maxIso(last, e.timestamp);
@@ -346,7 +368,10 @@ function buildHistory(
         days.set(day, { ...owner, ...location, day, events: 1, first_at: e.timestamp, last_at: e.timestamp });
       }
       const stage = e.stage && STAGE_NAME.test(e.stage) ? e.stage : null;
-      if (HISTORY_EVENTS.has(e.event)) events.push({ ...owner, ...location, at: e.timestamp, event: e.event, stage });
+      const stageKey = e.stage ? keyOf(e.stage) : null;
+      if (HISTORY_EVENTS.has(e.event)) {
+        events.push({ ...owner, ...location, at: e.timestamp, event: e.event, stage, stage_key: stageKey });
+      }
       if (e.usage && (e.event === "STAGE_COMPLETED" || e.event === "WORKFLOW_COMPLETED")) {
         snapshots.push({
           ...owner,
@@ -354,6 +379,7 @@ function buildHistory(
           at: e.timestamp,
           scope: e.event === "STAGE_COMPLETED" ? "stage" : "workflow",
           stage,
+          stage_key: e.event === "STAGE_COMPLETED" ? stageKey : null,
           usage: { ...e.usage },
         });
       }

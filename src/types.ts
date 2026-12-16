@@ -151,7 +151,10 @@ export interface HistoryDeveloper {
 export interface HistoryEvent extends HistoryOwner, HistoryLocation {
   at: string;
   event: string;
+  /** Stage name, or null when there is none or it isn't a plain identifier (redacted). */
   stage: string | null;
+  /** Groups a stage within its audit file even when `stage` is redacted; see `HistoryUsageSnapshot`. */
+  stage_key: string | null;
 }
 
 /** All recorded audit events of one audit file on one UTC day, of any event type. */
@@ -169,6 +172,11 @@ export interface HistoryUsageSnapshot extends HistoryOwner, HistoryLocation {
   /** `stage` for STAGE_COMPLETED snapshots, `workflow` for WORKFLOW_COMPLETED snapshots. */
   scope: "stage" | "workflow";
   stage: string | null;
+  /**
+   * Stage identity within `audit_file`: the stage name, or `#1`, `#2`… (in order of first
+   * appearance in the file) when the name is redacted. Null for workflow snapshots.
+   */
+  stage_key: string | null;
   usage: Usage;
 }
 
