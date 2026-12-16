@@ -246,9 +246,9 @@ any existing field, and the CSVs are unchanged. Every developer object also gain
 | `roster_configured` | Whether a roster was used. Without one, people with no activity can't be listed. |
 | `first_event_at`, `last_event_at` | Range of all recorded audit events. |
 | `developers[]` | Everyone in `developers`, including roster members with no recorded usage: `developer_id`, `developer`, `github`, `emails`, `on_roster`, `first_activity`, `last_activity`. |
-| `events[]` | Every session (`SESSION_STARTED`, `SESSION_RESUMED`), stage (`STAGE_STARTED`, `STAGE_COMPLETED`) and workflow (`WORKFLOW_STARTED` / `_PARKED` / `_UNPARKED` / `_COMPLETED`) event: `at`, `event`, `stage`. |
+| `events[]` | Every session (`SESSION_STARTED`, `SESSION_RESUMED`), stage (`STAGE_STARTED`, `STAGE_COMPLETED`) and workflow (`WORKFLOW_STARTED` / `_PARKED` / `_UNPARKED` / `_COMPLETED`) event: `at`, `event`, `stage`, `stage_key`. |
 | `activity_days[]` | One row per audit file and UTC day, counting **every** event type: `day`, `events`, `first_at`, `last_at`. Use it for adoption ("any recorded AI-DLC activity"). |
-| `usage_snapshots[]` | Every cumulative usage snapshot as recorded, repeats included: `at`, `scope` (`stage` / `workflow`), `stage` and `usage` (tokens, `costUsd`, `hasUnpriced`). |
+| `usage_snapshots[]` | Every cumulative usage snapshot as recorded, repeats included: `at`, `scope` (`stage` / `workflow`), `stage`, `stage_key` and `usage` (tokens, `costUsd`, `hasUnpriced`). |
 
 Each `events`, `activity_days` and `usage_snapshots` row also carries:
 
@@ -259,11 +259,25 @@ Each `events`, `activity_days` and `usage_snapshots` row also carries:
   `intent_dir` and `audit_file`, which joins to `audit_files[].path`.
 
 `developer_id` is stable across display-name changes: `github:<login>` when a GitHub login is known,
-otherwise the lower-cased email, otherwise `roster:<name>` for a roster member with neither.
+otherwise the lower-cased email, otherwise `roster:<name>` for a roster member with neither. Roster members
+who share a name are kept apart: each is shown as `Name (login)`, or `Name (email)` without a login.
 
-Usage snapshots are **cumulative per audit file**, so don't sum them. For usage up to a date, take the latest
-snapshot at or before it per audit file and scope (per stage, plus the workflow), as the lifetime totals do.
-A drop between snapshots means the local ledger was reset.
+`stage` is the stage name, or `null` when the name isn't a plain identifier and is left out. `stage_key`
+always identifies the stage within its audit file: the stage name, or `#1`, `#2`… (in order of first
+appearance in that file) when the name is left out. Group snapshots by `stage_key`, not `stage`.
+
+Usage snapshots are **cumulative per audit file**, so don't sum them. To reproduce the report's usage for one
+audit file up to a date:
+
+1. Take the latest `workflow` snapshot at or before the date, and the latest `stage` snapshot per `stage_key`.
+   Ignore stage snapshots whose `stage_key` is `null` (no stage recorded).
+2. Add up the latest stage snapshots (tokens and cost) into a stage total.
+3. Compare token totals (`input + output + cacheRead + cacheWrite`). Use the stage total if its token total
+   is **strictly larger** than the workflow's; otherwise use the workflow snapshot, so a tie goes to the
+   workflow. With only one of the two, use that one.
+
+A file's usage counts toward an intent when it has an `intent_id`. A drop between snapshots means the local
+ledger was reset.
 
 Timestamps are UTC. A row with no recorded activity in a range means **no recorded usage** on `main`, not
 that the person didn't use AI-DLC. Free-text audit fields are never included, and stage names that aren't
