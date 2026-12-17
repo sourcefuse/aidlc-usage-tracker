@@ -5,7 +5,7 @@
 import { accountShard, addUsage, byTime } from "./accounting.ts";
 import { parseAuditShard } from "./audit.ts";
 import { readGitInfo } from "./git.ts";
-import { findRosterMember } from "./identity.ts";
+import { findRosterMember, rosterLogin } from "./identity.ts";
 import type {
   Attribution,
   AuditEvent,
@@ -103,7 +103,7 @@ export function buildReport(workspace: AidlcWorkspace, options: ReportOptions): 
         ? AMBIGUOUS
         : UNATTRIBUTED;
 
-  const { intents, statusByKey } = buildIntents(shards, registries, bucketOf);
+  const { intents, statusByKey } = buildIntents(shards, registries, bucketOf, (b) => people.label(b));
   const developers = buildDevelopers(shards, people, statusByKey, options);
   // Built last so People resolves identities in the same order as before history existed.
   const history = buildHistory(shards, people, registries, developers, options.roster !== null);
@@ -148,53 +148,79 @@ function toRegistry(document: unknown): Map<string, RegistryRow> {
 }
 
 interface PersonEntry {
-  /** Stable developer id; see `HistoryDeveloper.developer_id`. */
-  id: string;
+  /** Display name, unique within the report; see `DeveloperReport.developer`. */
+  label: string;
   github: string | null;
   emails: Set<string>;
   onRoster: boolean;
 }
 
 /**
- * Maps git identities to developer display keys, roster members first. Roster members who
- * share a display name stay separate: each gets `Name (login)` (or its first email) as key.
+ * Maps git identities to developers, roster members first. Entries are keyed by the stable
+ * `developer_id`; display labels are only for presentation and are made unique separately,
+ * so a label clash can never merge two people's activity.
  */
 export class People {
+  /** Keyed by `developer_id`. */
   readonly entries = new Map<string, PersonEntry>();
   private readonly byIdentity = new Map<string, string>();
   private readonly roster: RosterMember[] | null;
-  private readonly memberKeys = new Map<RosterMember, string>();
+  private readonly memberIds = new Map<RosterMember, string>();
+  private readonly labels = new Set<string>();
 
   constructor(roster: RosterMember[] | null) {
     this.roster = roster;
     const nameCount = new Map<string, number>();
     for (const m of roster ?? []) nameCount.set(m.name, (nameCount.get(m.name) ?? 0) + 1);
-    const ids = new Set<string>();
-    for (const [i, m] of (roster ?? []).entries()) {
-      const handle = m.github ?? m.emails[0] ?? `#${i + 1}`;
-      let key = (nameCount.get(m.name) ?? 0) > 1 ? `${m.name} (${handle})` : m.name;
-      if (this.entries.has(key)) key = `${m.name} (#${i + 1})`;
-      let id = m.github ? `github:${m.github.toLowerCase()}` : (m.emails[0] ?? `roster:${m.name}`);
-      if (ids.has(id)) id = `roster:${key}`;
-      ids.add(id);
-      this.memberKeys.set(m, key);
-      this.entries.set(key, { id, github: m.github, emails: new Set(m.emails), onRoster: true });
+    for (const m of roster ?? []) {
+      const login = rosterLogin(m);
+      // Order-independent: the GitHub login if known, otherwise the alphabetically first email.
+      const email = [...m.emails].sort()[0];
+      const id = this.uniqueId(login ? `github:${login}` : (email ?? `roster:${m.name}`));
+      const handle = m.github ?? login ?? email;
+      const shared = (nameCount.get(m.name) ?? 0) > 1;
+      const label = this.uniqueLabel(shared && handle ? `${m.name} (${handle})` : m.name);
+      this.memberIds.set(m, id);
+      this.entries.set(id, { label, github: m.github ?? login, emails: new Set(m.emails), onRoster: true });
     }
   }
 
-  resolve(id: Identity): string {
-    const known = this.byIdentity.get(id.key);
+  /** Returns the person's `developer_id`. */
+  resolve(identity: Identity): string {
+    const known = this.byIdentity.get(identity.key);
     if (known) return known;
-    const member = findRosterMember(this.roster, id);
-    let key = member ? (this.memberKeys.get(member) as string) : id.name || id.login || id.email;
-    // Two different people with the same display name stay separate.
-    if (!member && this.entries.has(key) && !this.entries.get(key)?.emails.has(id.email)) key = id.email;
-    const entry = this.entries.get(key) ?? { id: id.key, github: null, emails: new Set<string>(), onRoster: false };
-    if (!id.login) entry.emails.add(id.email);
-    entry.github ??= id.login;
-    this.entries.set(key, entry);
-    this.byIdentity.set(id.key, key);
-    return key;
+    const member = findRosterMember(this.roster, identity);
+    let id = member ? (this.memberIds.get(member) as string) : identity.key;
+    let entry = this.entries.get(id);
+    if (!entry || (!member && entry.onRoster)) {
+      if (entry) id = this.uniqueId(id);
+      const base = identity.name || identity.login || identity.email;
+      // Two different people with the same display name stay apart: fall back to the email.
+      const label = this.uniqueLabel(this.labels.has(base) ? identity.email : base);
+      entry = { label, github: null, emails: new Set<string>(), onRoster: false };
+      this.entries.set(id, entry);
+    }
+    if (!identity.login) entry.emails.add(identity.email);
+    entry.github ??= identity.login;
+    this.byIdentity.set(identity.key, id);
+    return id;
+  }
+
+  label(id: string): string {
+    return this.entries.get(id)?.label ?? id;
+  }
+
+  private uniqueId(base: string): string {
+    let id = base;
+    for (let n = 2; this.entries.has(id); n++) id = `${base}#${n}`;
+    return id;
+  }
+
+  private uniqueLabel(base: string): string {
+    let label = base;
+    for (let n = 2; this.labels.has(label); n++) label = `${base} (#${n})`;
+    this.labels.add(label);
+    return label;
   }
 }
 
@@ -202,6 +228,7 @@ function buildIntents(
   shards: Shard[],
   registries: Map<string, Map<string, RegistryRow>>,
   bucketOf: (s: Shard) => string,
+  labelOf: (bucket: string) => string,
 ): { intents: IntentReport[]; statusByKey: Map<string, string> } {
   const groups = new Map<string, Shard[]>();
   for (const s of shards) {
@@ -248,7 +275,10 @@ function buildIntents(
       dir_name: dirName,
       registered: Boolean(row),
       status,
-      contributors: [...byDev.keys()].filter((d) => d !== AMBIGUOUS && d !== UNATTRIBUTED).sort(),
+      contributors: [...byDev.keys()]
+        .filter((d) => d !== AMBIGUOUS && d !== UNATTRIBUTED)
+        .map(labelOf)
+        .sort(),
       started_at: startedAt,
       completed_at: completedAt,
       elapsed_hours:
@@ -259,8 +289,8 @@ function buildIntents(
       unstaged_tokens: unstaged,
       flags: [...flags].sort(),
       by_developer: [...byDev]
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([developer, v]) => ({ developer, attribution: v.attribution, usage: v.usage })),
+        .map(([bucket, v]) => ({ developer: labelOf(bucket), attribution: v.attribution, usage: v.usage }))
+        .sort((a, b) => a.developer.localeCompare(b.developer)),
     });
   }
   return { intents, statusByKey };
@@ -291,15 +321,15 @@ function buildDevelopers(
   }
 
   return [...people.entries]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([developer, info]) => {
-      const st = stats.get(developer);
+    .sort(([, a], [, b]) => a.label.localeCompare(b.label))
+    .map(([id, info]) => {
+      const st = stats.get(id);
       const activity = [...(st?.activity ?? [])].sort();
       const recent = activity.filter(inPeriod);
       const intentKeys = [...(st?.intents ?? [])];
       return {
-        developer_id: info.id,
-        developer,
+        developer_id: id,
+        developer: info.label,
         github: info.github,
         emails: [...info.emails].sort(),
         roster_status:
@@ -401,7 +431,7 @@ export function buildHistory(
       developer: d.developer,
       github: d.github,
       emails: d.emails,
-      on_roster: people.entries.get(d.developer)?.onRoster ?? false,
+      on_roster: people.entries.get(d.developer_id)?.onRoster ?? false,
       first_activity: d.first_activity,
       last_activity: d.last_activity,
     })),
@@ -419,8 +449,8 @@ function ownerOf(s: Shard, people: People): HistoryOwner {
       attribution: s.attribution,
     };
   }
-  const developer = people.resolve(s.authors[0]);
-  return { developer_id: people.entries.get(developer)?.id ?? null, developer, attribution: "attributed" };
+  const id = people.resolve(s.authors[0]);
+  return { developer_id: id, developer: people.label(id), attribution: "attributed" };
 }
 
 function compareStrings(a: string, b: string): number {
