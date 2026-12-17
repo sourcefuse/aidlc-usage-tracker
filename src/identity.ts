@@ -54,8 +54,17 @@ export function parseRoster(document: unknown, source: string): RosterMember[] {
   });
 }
 
+/**
+ * A roster member's GitHub login, lower-cased: the `github` field, otherwise the login in a
+ * GitHub noreply email (the alphabetically first, if several), otherwise null.
+ */
+export function rosterLogin(m: RosterMember): string | null {
+  if (m.github) return m.github.toLowerCase();
+  const logins = m.emails.map(noreplyLogin).filter((l): l is string => l !== null);
+  return logins.length > 0 ? logins.map((l) => l.toLowerCase()).sort()[0] : null;
+}
+
 export function findRosterMember(roster: RosterMember[] | null, id: Identity): RosterMember | undefined {
-  return roster?.find(
-    (m) => (id.login !== null && m.github?.toLowerCase() === id.login.toLowerCase()) || m.emails.includes(id.email),
-  );
+  const login = id.login?.toLowerCase() ?? null;
+  return roster?.find((m) => (login !== null && rosterLogin(m) === login) || m.emails.includes(id.email));
 }
