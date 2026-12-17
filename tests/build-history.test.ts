@@ -233,7 +233,55 @@ describe("buildHistory", () => {
         ["two.md", "Alex (alex-two)", "github:alex-two"],
       ],
     );
-    assert.deepEqual([...people.entries.keys()], ["Alex (alex-one)", "Alex (alex-two)", "Sam"]);
+    assert.deepEqual(
+      [...people.entries].map(([id, e]) => [id, e.label]),
+      [
+        ["github:alex-one", "Alex (alex-one)"],
+        ["github:alex-two", "Alex (alex-two)"],
+        ["sam@example.com", "Sam"],
+      ],
+    );
+  });
+
+  it("never lets a display label clash merge people", () => {
+    // A fallback label that is already a roster name must not overwrite that member.
+    const roster: RosterMember[] = [
+      { name: "Alex (#3)", github: "alex-three", emails: [] },
+      { name: "Alex (alex-one)", github: "alex-zero", emails: [] },
+      { name: "Alex", github: "alex-one", emails: [] },
+      { name: "Alex", github: "alex-two", emails: [] },
+    ];
+    const people = new People(roster);
+    const ids = ["alex-three", "alex-zero", "alex-one", "alex-two"].map((login, i) =>
+      people.resolve(person("Alex", `${i}+${login}@users.noreply.github.com`, login)),
+    );
+    assert.deepEqual(ids, ["github:alex-three", "github:alex-zero", "github:alex-one", "github:alex-two"]);
+    const labels = ids.map((id) => people.label(id));
+    assert.equal(new Set(labels).size, 4, `labels are unique: ${labels.join(", ")}`);
+    assert.equal(people.entries.size, 4);
+  });
+
+  it("gives non-roster people with a taken name their own entry", () => {
+    const people = new People([{ name: "Dev A", github: null, emails: ["lead@example.com"] }]);
+    const a = people.resolve(DEV_A);
+    assert.equal(a, "dev.a@example.com");
+    assert.equal(people.label(a), "dev.a@example.com", "the roster member keeps the name");
+    assert.equal(people.label(people.resolve(person("Lead", "lead@example.com"))), "Dev A");
+  });
+
+  it("derives roster ids from the GitHub identity, independent of email order", () => {
+    const id = (emails: string[], github: string | null = null) =>
+      [...new People([{ name: "Pat", github, emails }]).entries.keys()][0];
+    assert.equal(id(["b@example.com", "a@example.com"]), id(["a@example.com", "b@example.com"]));
+    assert.equal(id(["b@example.com", "a@example.com"]), "a@example.com");
+    assert.equal(id(["pat@example.com", "123+Pat-GH@users.noreply.github.com"]), "github:pat-gh");
+    assert.equal(id(["pat@example.com"], "Pat-GH"), "github:pat-gh");
+    // The login from a noreply email also matches commits made under another noreply address.
+    const people = new People([{ name: "Pat", github: null, emails: ["123+pat-gh@users.noreply.github.com"] }]);
+    const commit = person("Pat (laptop)", "pat-gh@users.noreply.github.com", "pat-gh");
+    assert.equal(people.resolve(commit), "github:pat-gh");
+    assert.equal(people.label("github:pat-gh"), "Pat");
+    assert.equal(people.entries.size, 1);
   });
 
   it("keeps ids unique for same-name roster members without a login or email", () => {
@@ -242,10 +290,10 @@ describe("buildHistory", () => {
       { name: "Kim", github: null, emails: [] },
     ]);
     assert.deepEqual(
-      [...people.entries].map(([key, e]) => [key, e.id]),
+      [...people.entries].map(([id, e]) => [id, e.label]),
       [
-        ["Kim (#1)", "roster:Kim"],
-        ["Kim (#2)", "roster:Kim (#2)"],
+        ["roster:Kim", "Kim"],
+        ["roster:Kim#2", "Kim (#2)"],
       ],
     );
   });

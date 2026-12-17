@@ -258,9 +258,12 @@ Each `events`, `activity_days` and `usage_snapshots` row also carries:
 - **Where:** `space`, `intent_id` (registry UUID, otherwise the directory name; `null` for space-level files),
   `intent_dir` and `audit_file`, which joins to `audit_files[].path`.
 
-`developer_id` is stable across display-name changes: `github:<login>` when a GitHub login is known,
-otherwise the lower-cased email, otherwise `roster:<name>` for a roster member with neither. Roster members
-who share a name are kept apart: each is shown as `Name (login)`, or `Name (email)` without a login.
+`developer_id` is the stable key for joining; `developer` is only a display label. The id is
+`github:<login>` (lower-cased) when a GitHub login is known, from the roster's `github` field or a GitHub
+noreply email. Otherwise it's the alphabetically first lower-cased email, so reordering a roster's emails
+doesn't change it. A roster member with neither gets `roster:<name>`. Labels are unique: roster members who
+share a name are shown as `Name (login)`, or `Name (email)` without a login, and a label that is still
+taken gets a ` (#2)`-style suffix. Two people are never merged because their labels match.
 
 `stage` is the stage name, or `null` when the name isn't a plain identifier and is left out. `stage_key`
 always identifies the stage within its audit file: the stage name, or `#1`, `#2`… (in order of first
