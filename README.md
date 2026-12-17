@@ -235,6 +235,57 @@ than one author goes to an `(ambiguous)` row, and usage in a file with no attrib
 
 This is the normalised source of all three CSVs, for dashboards or other integrations (`schema_version: 1`).
 
+#### `history`: all-time activity for date-range dashboards
+
+`history` holds every merged audit record's activity across **all dates**, whatever `--since` is set to,
+so a dashboard can filter any date range without re-reading the audit files. It was added without changing
+any existing field, and the CSVs are unchanged. Every developer object also gains a `developer_id`.
+
+| Field | Contents |
+| --- | --- |
+| `roster_configured` | Whether a roster was used. Without one, people with no activity can't be listed. |
+| `first_event_at`, `last_event_at` | Range of all recorded audit events. |
+| `developers[]` | Everyone in `developers`, including roster members with no recorded usage: `developer_id`, `developer`, `github`, `emails`, `on_roster`, `first_activity`, `last_activity`. |
+| `events[]` | Every session (`SESSION_STARTED`, `SESSION_RESUMED`), stage (`STAGE_STARTED`, `STAGE_COMPLETED`) and workflow (`WORKFLOW_STARTED` / `_PARKED` / `_UNPARKED` / `_COMPLETED`) event: `at`, `event`, `stage`, `stage_key`. |
+| `activity_days[]` | One row per audit file and UTC day, counting **every** event type: `day`, `events`, `first_at`, `last_at`. Use it for adoption ("any recorded AI-DLC activity"). |
+| `usage_snapshots[]` | Every cumulative usage snapshot as recorded, repeats included: `at`, `scope` (`stage` / `workflow`), `stage`, `stage_key` and `usage` (tokens, `costUsd`, `hasUnpriced`). |
+
+Each `events`, `activity_days` and `usage_snapshots` row also carries:
+
+- **Who:** `developer_id`, `developer` and `attribution`. Ambiguous and unattributed rows have
+  `developer_id: null` and the `(ambiguous)` or `(unattributed)` bucket as `developer`. They are never
+  assigned to a person.
+- **Where:** `space`, `intent_id` (registry UUID, otherwise the directory name; `null` for space-level files),
+  `intent_dir` and `audit_file`, which joins to `audit_files[].path`.
+
+`developer_id` is the stable key for joining; `developer` is only a display label. The id is
+`github:<login>` (lower-cased) when a GitHub login is known, from the roster's `github` field or a GitHub
+noreply email. Otherwise it's the alphabetically first lower-cased email, so reordering a roster's emails
+doesn't change it. A roster member with neither gets `roster:<name>`. Labels are unique: roster members who
+share a name are shown as `Name (login)`, or `Name (email)` without a login, and a label that is still
+taken gets a ` (#2)`-style suffix. Two people are never merged because their labels match.
+
+`stage` is the stage name, or `null` when the name isn't a plain identifier and is left out. `stage_key`
+always identifies the stage within its audit file: the stage name, or `#1`, `#2`… (in order of first
+appearance in that file) when the name is left out. Group snapshots by `stage_key`, not `stage`.
+
+Usage snapshots are **cumulative per audit file**, so don't sum them. To reproduce the report's usage for one
+audit file up to a date:
+
+1. Take the latest `workflow` snapshot at or before the date, and the latest `stage` snapshot per `stage_key`.
+   Ignore stage snapshots whose `stage_key` is `null` (no stage recorded).
+2. Add up the latest stage snapshots (tokens and cost) into a stage total.
+3. Compare token totals (`input + output + cacheRead + cacheWrite`). Use the stage total if its token total
+   is **strictly larger** than the workflow's; otherwise use the workflow snapshot, so a tie goes to the
+   workflow. With only one of the two, use that one.
+
+A file's usage counts toward an intent when it has an `intent_id`. A drop between snapshots means the local
+ledger was reset.
+
+Timestamps are UTC. A row with no recorded activity in a range means **no recorded usage** on `main`, not
+that the person didn't use AI-DLC. Free-text audit fields are never included, and stage names that aren't
+plain identifiers are left blank.
+
 ## Run it locally
 
 You need Node.js 22.18 or later. There's no `npm install` and no build step:
@@ -254,7 +305,8 @@ node aidlc-usage-tracker/src/cli.ts --repo path/to/your-aidlc-repo --since 30d -
 5. **Identity is the git author.** It is self-declared. A squash merge credits the PR author, and
    `Co-authored-by` trailers are ignored.
 6. **Only the Claude Code harness writes usage in AI-DLC.** Other harnesses show activity with blank usage.
-7. **Usage is lifetime only.** It isn't split by period.
+7. **Usage in the CSVs is lifetime only.** It isn't split by period. `usage-report.json` keeps every
+   timestamped snapshot in `history.usage_snapshots` for period-based accounting.
 8. **Claude Code used outside AI-DLC is not detected.**
 9. **Worktree/swarm audit merges (`AUDIT_MERGED`) are untested.** Latest-snapshot accounting is
    duplicate-safe, but no real data with them has been verified.
