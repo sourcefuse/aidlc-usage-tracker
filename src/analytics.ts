@@ -13,7 +13,7 @@
  * snapshots recorded before it. Period figures therefore telescope: consecutive periods add
  * up to the lifetime total wherever no ledger reset intervenes.
  */
-import { accountShard, addUsage, tokenTotal } from "./accounting.ts";
+import { accountShard, addUsage } from "./accounting.ts";
 import type {
   AuditEvent,
   HistoryActivityDay,
@@ -48,7 +48,8 @@ const DAY_MS = 86_400_000;
 const MAX_PERIOD_DAYS = 3_660;
 const PRESET_DAYS: Record<Exclude<PeriodPreset, "all">, number> = { "7d": 7, "30d": 30, "90d": 90 };
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
-const DATE_PREFIX = /^\d{4}-\d{2}-\d{2}T/;
+/** An ISO timestamp with an explicit `Z` or `±hh:mm` offset, so its UTC day never depends on the host. */
+const TIMESTAMP = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/i;
 const UNNAMED_STAGE = "(unnamed)";
 
 const EVENT_FIELDS: Record<string, keyof PeriodEventCounts> = {
@@ -86,8 +87,12 @@ export function resolvePeriod(
     to = toDay(spec.to, "to");
   }
   if (from > to) throw new RangeError(`Period start ${from} is after its end ${to}.`);
-  if (dayIndex(to) - dayIndex(from) + 1 > MAX_PERIOD_DAYS) {
-    throw new RangeError(`Periods are limited to ${MAX_PERIOD_DAYS} days.`);
+  // Any range as long as the retained history is allowed, however long that history is.
+  const { first_event_at: first, last_event_at: last } = input.history;
+  const historyDays = first && last ? dayIndex(toDay(last, "history")) - dayIndex(toDay(first, "history")) + 1 : 0;
+  const limit = Math.max(MAX_PERIOD_DAYS, historyDays);
+  if (dayIndex(to) - dayIndex(from) + 1 > limit) {
+    throw new RangeError(`Periods are limited to ${limit} days (the longer of ${MAX_PERIOD_DAYS} and the history).`);
   }
   return { from, to };
 }
@@ -107,7 +112,7 @@ export function generatePeriodReport(
   const inDays = (day: string) => day >= from && day <= to;
   const inPeriod = (at: string) => at >= start && at < end;
 
-  const files = indexFiles(h.activity_days, h.usage_snapshots);
+  const files = indexFiles(h.activity_days, h.usage_snapshots, h.events);
   const periodDays = h.activity_days.filter((d) => inDays(d.day));
   const periodEvents = h.events.filter((e) => inPeriod(e.at));
   const fileUsage = new Map<string, FileUsage>();
@@ -283,6 +288,8 @@ interface FileInfo {
   location: HistoryLocation;
   days: HistoryActivityDay[];
   snapshots: HistoryUsageSnapshot[];
+  /** Stage and workflow completion events, which should each be covered by a snapshot. */
+  completions: HistoryEvent[];
 }
 
 interface FileUsage {
@@ -290,18 +297,27 @@ interface FileUsage {
   flags: Set<string>;
 }
 
-function indexFiles(days: HistoryActivityDay[], snapshots: HistoryUsageSnapshot[]): Map<string, FileInfo> {
+function indexFiles(
+  days: HistoryActivityDay[],
+  snapshots: HistoryUsageSnapshot[],
+  events: HistoryEvent[],
+): Map<string, FileInfo> {
   const files = new Map<string, FileInfo>();
-  const get = (row: HistoryActivityDay | HistoryUsageSnapshot) => {
+  const get = (row: HistoryActivityDay | HistoryUsageSnapshot | HistoryEvent) => {
     let file = files.get(row.audit_file);
     if (!file) {
-      file = { owner: ownerOf(row), location: locationOf(row), days: [], snapshots: [] };
+      file = { owner: ownerOf(row), location: locationOf(row), days: [], snapshots: [], completions: [] };
       files.set(row.audit_file, file);
     }
     return file;
   };
   for (const d of days) get(d).days.push(d);
   for (const s of snapshots) get(s).snapshots.push(s);
+  for (const e of events) {
+    // Stage completions without a stage aren't accounted, as in the lifetime totals.
+    const counted = e.event === "WORKFLOW_COMPLETED" || (e.event === "STAGE_COMPLETED" && e.stage_key !== null);
+    if (counted) get(e).completions.push(e);
+  }
   for (const f of files.values()) f.snapshots.sort((a, b) => compare(a.at, b.at));
   return files;
 }
@@ -314,6 +330,9 @@ function indexFiles(days: HistoryActivityDay[], snapshots: HistoryUsageSnapshot[
  *   earlier usage (an upper bound).
  * - `usage_pending`: activity after the last snapshot in the period; that usage is not recorded
  *   yet. With no snapshot in the period at all, usage is unavailable (null), never 0.
+ * - `usage_missing`: a stage or workflow completed in the period without a snapshot for that
+ *   scope at or after it, so its usage isn't in the figure. A later snapshot of another scope
+ *   doesn't cover it.
  * - A snapshot lower than the previous one in its scope means the ledger was reset. Across a
  *   baseline that cannot be reconstructed: `ledger_reset` and null. Without a baseline the
  *   latest values are used as the lifetime accounting does: `usage_decreased`.
@@ -326,6 +345,8 @@ function accountFile(file: FileInfo, w: Window): FileUsage | null {
   const before = file.snapshots.filter((s) => s.at < w.start);
   const upTo = file.snapshots.filter((s) => s.at < w.end);
   const within = upTo.slice(before.length);
+  const covered = (e: HistoryEvent) => within.some((s) => s.at >= e.at && scopeOf(s) === scopeOf(e));
+  if (file.completions.some((e) => e.at >= w.start && e.at < w.end && !covered(e))) flags.add("usage_missing");
   if (within.length === 0) {
     flags.add("usage_pending");
     return { usage: null, flags };
@@ -360,16 +381,30 @@ function ledgerAt(snapshots: HistoryUsageSnapshot[]): Usage | null {
   return accountShard(events).total;
 }
 
+/** Accounting scope of a snapshot or completion event: the workflow, or one stage. */
+const scopeOf = (s: HistoryUsageSnapshot | HistoryEvent) =>
+  ("scope" in s ? s.scope === "workflow" : s.event === "WORKFLOW_COMPLETED") ? "workflow" : `stage:${s.stage_key}`;
+
+/** True when any cumulative counter falls between consecutive snapshots of the same scope. */
 function decreased(before: HistoryUsageSnapshot[], within: HistoryUsageSnapshot[]): boolean {
-  const latest = new Map<string, number>();
-  const scope = (s: HistoryUsageSnapshot) => (s.scope === "workflow" ? "workflow" : `stage:${s.stage_key}`);
-  for (const s of before) latest.set(scope(s), tokenTotal(s.usage));
+  const latest = new Map<string, Usage>();
+  for (const s of before) latest.set(scopeOf(s), s.usage);
   for (const s of within) {
-    const previous = latest.get(scope(s));
-    if (previous !== undefined && tokenTotal(s.usage) < previous) return true;
-    latest.set(scope(s), tokenTotal(s.usage));
+    const previous = latest.get(scopeOf(s));
+    if (previous && counterDropped(previous, s.usage)) return true;
+    latest.set(scopeOf(s), s.usage);
   }
   return false;
+}
+
+function counterDropped(previous: Usage, next: Usage): boolean {
+  return (
+    next.input < previous.input ||
+    next.output < previous.output ||
+    next.cacheRead < previous.cacheRead ||
+    next.cacheWrite < previous.cacheWrite ||
+    (next.costUsd !== null && previous.costUsd !== null && next.costUsd < previous.costUsd)
+  );
 }
 
 /** `end - base`; null when any field would be negative (inconsistent snapshots). */
@@ -510,14 +545,22 @@ function toDay(value: string | Date, name: string): string {
     if (Number.isNaN(value.getTime())) throw new RangeError(`Invalid ${name} date.`);
     return value.toISOString().slice(0, 10);
   }
-  if (typeof value === "string" && DATE_ONLY.test(value)) {
-    const parsed = new Date(`${value}T00:00:00.000Z`);
-    if (!Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value)) return value;
-  } else if (typeof value === "string" && DATE_PREFIX.test(value)) {
-    const parsed = new Date(value);
+  if (typeof value === "string" && DATE_ONLY.test(value) && isCalendarDay(value)) return value;
+  const match = typeof value === "string" ? TIMESTAMP.exec(value) : null;
+  // The calendar date is checked as written, so `2026-02-30T…` is rejected rather than rolled over.
+  if (match && isCalendarDay(match[1])) {
+    const parsed = new Date(value as string);
     if (!Number.isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 10);
   }
-  throw new RangeError(`Invalid ${name} date: ${String(value)} (use YYYY-MM-DD or an ISO timestamp).`);
+  throw new RangeError(
+    `Invalid ${name} date: ${String(value)} (use YYYY-MM-DD or an ISO timestamp with Z or a ±hh:mm offset).`,
+  );
+}
+
+/** True when `YYYY-MM-DD` names a real calendar day. */
+function isCalendarDay(day: string): boolean {
+  const parsed = new Date(`${day}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(day);
 }
 
 function addDays(day: string, n: number): string {

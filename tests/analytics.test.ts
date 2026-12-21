@@ -74,6 +74,32 @@ describe("period resolution", () => {
     assert.throws(() => resolvePeriod(r, "14d" as never), RangeError);
   });
 
+  it("rejects impossible dates and timestamps without an explicit offset", () => {
+    for (const bad of ["2026-02-30T00:00:00Z", "2026-02-29", "2026-01-05T23:59:00", "2026-01-05T10:00:00.000"]) {
+      assert.throws(() => resolvePeriod(r, { from: bad, to: "2026-03-01" }), RangeError, bad);
+    }
+    assert.throws(() => resolvePeriod(r, "7d", { now: "2026-01-05T23:59:00" }), RangeError);
+    assert.deepEqual(resolvePeriod(r, { from: "2026-01-05T23:59:00+05:30", to: "2026-01-05T23:59:00-05:00" }), {
+      from: "2026-01-05",
+      to: "2026-01-06",
+    });
+    assert.deepEqual(resolvePeriod(r, { from: "2024-02-29", to: "2024-02-29T12:00Z" }), {
+      from: "2024-02-29",
+      to: "2024-02-29",
+    });
+  });
+
+  it("lets all and ranges within a long history exceed 3,660 days", () => {
+    const long = single(session("2010-01-01T00:00:00Z"), session("2026-02-20T00:00:00Z"));
+    assert.deepEqual(resolvePeriod(long, "all"), { from: "2010-01-01", to: "2026-02-20" });
+    assert.equal(generatePeriodReport(long, "all").project.milestones.sessions_started, 2);
+    assert.deepEqual(resolvePeriod(long, { from: "2010-06-01", to: "2026-01-01" }), {
+      from: "2010-06-01",
+      to: "2026-01-01",
+    });
+    assert.throws(() => resolvePeriod(long, { from: "2009-01-01", to: "2026-03-01" }), RangeError);
+  });
+
   it("refuses a report without history", () => {
     const { history: _, ...old } = r;
     assert.throws(() => generatePeriodReport(old as Report, "all"), /no history/);
@@ -270,6 +296,42 @@ describe("historical usage accounting", () => {
     assert.equal(cost(p), 1);
     assert.equal(p.partial, true);
     assert.deepEqual(p.flags, ["baseline_missing", "usage_pending"]);
+  });
+
+  it("stays partial while a completed stage has no snapshot, even after another stage's", () => {
+    const r = single(
+      stageDone("2026-01-02T01:00:00Z", "a"),
+      stageDone("2026-01-03T01:00:00Z", "b", usage(1, 1, 1, 1, "1.00")),
+      stageDone("2026-01-08T01:00:00Z", "a", usage(2, 2, 2, 2, "2.00")),
+    );
+    const early = period(r, "2026-01-01", "2026-01-05").project.usage;
+    assert.equal(cost(early), 1);
+    assert.equal(early.partial, true);
+    assert.deepEqual(early.flags, ["usage_missing"]);
+    const all = generatePeriodReport(r, "all").project.usage;
+    assert.deepEqual(all.flags, [], "a later snapshot for the same stage covers it");
+    assert.equal(cost(all), 3);
+    // A workflow that completes without usage isn't covered by stage snapshots either.
+    const wf = single(
+      workflowDone("2026-01-02T01:00:00Z"),
+      stageDone("2026-01-02T02:00:00Z", "a", usage(1, 1, 1, 1, "1.00")),
+    );
+    assert.deepEqual(period(wf, "2026-01-02", "2026-01-02").project.usage.flags, ["usage_missing"]);
+  });
+
+  it("detects a drop in any single counter, not just the token total", () => {
+    // Totals rise at every step (200 -> 215 -> 330), but input falls from 100 to 5.
+    const blocks = [
+      workflowDone("2026-01-02T01:00:00Z", usage(100, 100, 0, 0, "1.00")),
+      workflowDone("2026-01-05T01:00:00Z", usage(5, 210, 0, 0, "1.10")),
+      workflowDone("2026-01-06T01:00:00Z", usage(110, 220, 0, 0, "1.20")),
+    ];
+    const withBaseline = period(single(...blocks), "2026-01-04", "2026-01-06").project.usage;
+    assert.equal(withBaseline.usage, null);
+    assert.deepEqual(withBaseline.flags, ["ledger_reset"]);
+    const noBaseline = generatePeriodReport(single(...blocks), "all").project.usage;
+    assert.deepEqual(noBaseline.flags, ["usage_decreased"]);
+    assert.equal(noBaseline.partial, true);
   });
 
   it("does not reconstruct usage across a ledger reset", () => {

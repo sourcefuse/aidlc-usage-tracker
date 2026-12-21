@@ -305,10 +305,13 @@ generatePeriodReport(report, { from: "2026-01-01", to: "2026-03-31" });
 
 - **Periods are whole UTC days, with both ends included.** `{ from: "2026-01-01", to: "2026-01-31" }` covers
   `2026-01-01T00:00:00Z` up to, but not including, `2026-02-01T00:00:00Z`. Timestamps and `Date`s are
-  truncated to their UTC day.
+  truncated to their UTC day. Timestamps need a `Z` or `±hh:mm` offset, so the day never depends on the
+  machine's timezone.
 - **Presets end on the report's `generated_at` day** (or `options.now`): `7d` is that day and the six before
   it. `all` runs from the first to the last recorded event.
-- **Invalid dates, a start after the end, and periods over 3,660 days are rejected** with a `RangeError`.
+- **Invalid dates (such as `2026-02-30`), timestamps without an offset, and a start after the end are
+  rejected** with a `RangeError`. So are periods longer than both 3,660 days and the recorded history, so
+  `all` and any range within the history always work.
 - **A period without activity returns zeros, not an error.** `coverage` says whether the period lies
   outside the recorded history.
 
@@ -346,8 +349,9 @@ comes with one or more flags:
 | Flag | Meaning |
 | --- | --- |
 | `usage_pending` | Activity after the file's last snapshot in the period. With no snapshot at all, usage is `null`. |
+| `usage_missing` | A stage or workflow completed in the period with no usage snapshot for it at or after that point. A later snapshot of a different stage doesn't count. |
 | `baseline_missing` | Activity before the period but no earlier snapshot, so the figure may include earlier usage. |
-| `ledger_reset` | A snapshot fell below an earlier one after the baseline. It isn't reconstructed; usage is `null`. |
+| `ledger_reset` | A snapshot fell below an earlier one of the same stage or workflow after the baseline, in any counter (input, output, cache read, cache write or cost), even if the token total rose. It isn't reconstructed; usage is `null`. |
 | `usage_decreased` | A reset with no earlier baseline. The latest snapshot is used, as in the lifetime totals. |
 | `inconsistent_snapshots` | A field would be negative, for example when the ledger switches between the stage and workflow totals. Usage is `null`. |
 
