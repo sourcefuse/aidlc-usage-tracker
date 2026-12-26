@@ -18,6 +18,8 @@ The tracker answers two questions:
 
 There is nothing to install on developer machines: no hooks, agents, databases or external services.
 A GitHub Action reads `main` whenever AI-DLC work is merged, and uploads CSV and JSON reports as a workflow artifact.
+Optionally, it also produces a customer-ready [engineering impact report](#engineering-impact-report) as a single
+offline HTML file, with a PDF copy.
 
 ## How it works
 
@@ -187,8 +189,14 @@ release unseen.
 |---|---|---|
 | `path` | `.` | Checked-out AI-DLC repository. |
 | `since` | `30d` | Start of the activity period: `<n>d` or an ISO date. |
+| `until` | now | End of the period (cutoff), an ISO date, inclusive. |
 | `roster` | `<path>/.aidlc-usage/team.json` if present | Team roster JSON. |
 | `output-dir` | `$RUNNER_TEMP/aidlc-usage-report` | Report directory, outside the checkout. |
+| `html` | `false` | Also write the [engineering impact report](#engineering-impact-report) (`engineering-impact-report.html` and `.json`). |
+| `pdf` | `false` | Also write `engineering-impact-report.pdf` (implies `html`). Uses the Chrome preinstalled on `ubuntu-latest`. |
+| `pdf-browser` | first of `google-chrome`, `chromium`, `microsoft-edge` on `PATH` | Browser executable for the PDF. |
+| `project-name` | repository name | Project name in the impact report header. |
+| `hide-developer-names` | `false` | Show developers as "Developer 1", "Developer 2"… in the impact report. |
 | `upload-artifact` | `true` | Upload the reports as an artifact. |
 | `artifact-name` | `aidlc-usage-report` | Artifact name. |
 | `retention-days` | `90` | Artifact retention, subject to repository and organisation limits. |
@@ -358,6 +366,96 @@ comes with one or more flags:
 Project usage covers implementation audit files only, so it reconciles with the sum of implementations.
 Cost is the change in the priced portion, and `hasUnpriced` carries over from the ledger.
 
+## Engineering impact report
+
+An optional, customer-ready snapshot of AI-DLC use on one project for a reporting period. It is a
+**single self-contained HTML file**: open it straight from disk (`file://`), offline, with no server,
+internet access or companion files. A PDF copy can be generated from it.
+
+```sh
+node src/cli.ts --repo path/to/aidlc-repo --since 2026-01-01 --until 2026-03-31 --out ./report --html
+node src/cli.ts --repo path/to/aidlc-repo --since 90d --out ./report --pdf --project-name "Acme portal"
+```
+
+| Option (CLI / Action input) | Effect |
+| --- | --- |
+| `--html` / `html: "true"` | Writes `engineering-impact-report.html` and `engineering-impact-report.json` next to the usual reports. |
+| `--pdf` / `pdf: "true"` | Also writes `engineering-impact-report.pdf` from the same HTML (implies `--html`). |
+| `--since`, `--until` / `since`, `until` | Reporting period. `<n>d` means the cutoff day and the n−1 days before it; dates are whole UTC days, both ends included. `--until` defaults to today. |
+| `--project-name` / `project-name` | Header name. Defaults to `GITHUB_REPOSITORY`, then the folder name. |
+| `--hide-developer-names` / `hide-developer-names` | Replaces names with "Developer 1", "Developer 2"… in the impact report (the CSVs and `usage-report.json` still name people). |
+| `--pdf-browser <path>` / `pdf-browser` | Browser for the PDF; see [PDF export](#pdf-export). |
+
+Without `--html` or `--pdf`, nothing changes: the same four reports are written as before. A sample
+generated from the synthetic repository is in [`examples/engineering-impact-report.html`](examples/engineering-impact-report.html)
+(download it and open it in a browser).
+
+### What it contains
+
+1. **Header:** project, reporting period, generation time, the range of recorded data and the source revision.
+2. **Executive summary:** eligible developers, adoption as of the cutoff, recent participation (last 30 days
+   of the period), implementations worked on and completed, and estimated AI cost, with a short narrative
+   built only from those figures.
+3. **Adoption and trends:** the eligible denominator, monthly and weekly charts of active developers and
+   completed implementations, and a monthly table.
+4. **Delivery and engineering activity:** registered and unregistered intents, started, completed and not
+   completed in the period, status, AI-DLC stages, median elapsed time to completion, tokens and cost.
+5. **Developer participation:** each eligible developer (and anyone else active), with their own audit
+   records' cost. Shared and unattributed usage is shown separately, never split across people.
+6. **Developer-side shift-left engineering impact:** tests, coverage and requirements-to-test evidence.
+7. **Definitions and evidence limitations.**
+8. **Implementation register** (last): every implementation active in the period, completed first.
+
+**Missing data is labelled "Unavailable", never 0.** Today that applies to ticket references, work types
+and AI-DLC flows (they need intent metadata) and to engineering evidence (it needs evidence extraction).
+Those sections fill in when that data exists; until then the register leaves out their columns and says
+so. The report makes **no productivity, QA or delivery-speed claims**: elapsed time is wall-clock time,
+not effort, and activity counts are not a measure of individual capability.
+
+Eligibility uses the **current roster**. Without one, there is no denominator and percentages are
+unavailable. People not on the roster are not counted in adoption, but their usage stays in the project totals.
+
+### One set of numbers
+
+`engineering-impact-report.json` is the report's data: the exact metrics, period, coverage and source
+identity the HTML shows. The same payload is embedded in the HTML as
+`<script type="application/json" id="engineering-impact-data">`. It is built by `src/impact.ts` from the
+[period analytics](#period-analytics) and imports nothing from Node.js, so a dashboard can reuse it
+rather than recompute KPIs. Its version is `impact_schema_version`; changes will be additive.
+
+### Safety and privacy
+
+- **No network, no scripts.** The HTML carries a Content-Security-Policy that blocks scripts and every
+  external resource (`default-src 'none'`). All styles and SVG charts are inline.
+- **Everything is escaped.** Names, slugs and statuses from the repository are HTML-escaped, and the
+  embedded JSON cannot close its element.
+- **No free text.** Prompts, requirements and other free-text audit fields are never read, so they can't
+  appear. Developer names (but not emails) are shown unless `--hide-developer-names` is set.
+
+### PDF export
+
+`--pdf` prints the HTML report to `engineering-impact-report.pdf` using a **locally installed Chrome,
+Chromium or Microsoft Edge** in headless mode. Nothing is downloaded, and no npm package is needed. Normal
+HTML generation never needs a browser.
+
+- **Finding the browser:** `--pdf-browser`, then `AIDLC_PDF_BROWSER`, then `CHROME_PATH`, then
+  `google-chrome`, `chromium`, `chromium-browser` or `microsoft-edge` on `PATH`, then the standard
+  macOS and Windows install locations.
+- **Supported environments:** GitHub's `ubuntu-latest` runners (Chrome is preinstalled), Linux, macOS and
+  Windows with one of those browsers. In a container, install `chromium` (for example
+  `apt-get install chromium`). When running as root, the browser's sandbox is turned off, as Chrome requires.
+- **Offline and contained:** the browser runs with a throwaway profile, extensions and background
+  services off, all host names unresolvable and a dead proxy. Its temporary files live in the output
+  directory and are removed afterwards. The report's CSP keeps the page inert.
+- **Layout:** A4, with table headers repeated on every page, no rows or charts split across pages, and
+  the register starting on a new page. The text is selectable and searchable.
+- **If it fails** (no browser, a crash, a timeout after 120 s, or output that isn't a valid PDF), the
+  command exits with an error that says why and how to fix it. The HTML and other reports are still
+  written, no PDF is left behind, and a PDF from an earlier run is removed. In the Action, the artifact is
+  still uploaded.
+- **Alternative:** open the HTML report in any browser and use **Print → Save as PDF**. The print
+  layout is the same.
+
 ## Run it locally
 
 You need Node.js 22.18 or later. There's no `npm install` and no build step:
@@ -365,6 +463,7 @@ You need Node.js 22.18 or later. There's no `npm install` and no build step:
 ```sh
 git clone https://github.com/sourcefuse/aidlc-usage-tracker
 node aidlc-usage-tracker/src/cli.ts --repo path/to/your-aidlc-repo --since 30d --out ./report
+# add --html for the engineering impact report, or --pdf for a PDF of it as well
 ```
 
 ## Limitations
@@ -403,12 +502,12 @@ The reporter treats the repository it reads as untrusted input.
 - **Free text is never read.** Only an allow-list of fields is parsed out of each audit block.
 - **Safe git calls.** git runs without a shell, with fixed arguments, a literal pathspec, and no pager or
   diff drivers.
-- **Safe writes.** Output goes only to the four report files. They are created through `O_NOFOLLOW`
-  with owner-only permissions, and never inside `aidlc/`.
+- **Safe writes.** Output goes only to the four report files, plus the impact report files when requested.
+  They are created through `O_NOFOLLOW` with owner-only permissions, and never inside `aidlc/`.
 - **Runtime sandbox.** In the GitHub Action, Node's
   [permission model](https://nodejs.org/api/permissions.html) enforces the same boundary at runtime:
   the process can read only its own source, the repository and the roster, and can write only to the
-  output directory.
+  output directory. Child processes are `git log` and, with `pdf`, the offline headless browser.
 
 See [SECURITY.md](SECURITY.md). Reports include developer names and emails from git history, and are
 visible to anyone who can read the repository's Actions artifacts. Treat your AI-DLC repository as
@@ -423,6 +522,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
   - `accounting.ts`: the accounting rules;
   - `git.ts`: attribution;
   - `report.ts`: assembling the report;
+  - `analytics.ts`: date-range analytics;
+  - `impact.ts`, `html.ts`, `pdf.ts`: the engineering impact report, its HTML and its PDF export;
   - `output.ts`: CSV, JSON and safe writes;
   - `cli.ts`: the command line;
   - `index.ts`: the public API.

@@ -362,3 +362,134 @@ export interface PeriodReport {
   implementations: PeriodImplementation[];
   warnings: string[];
 }
+
+// ---------------------------------------------------------------------------
+// Engineering impact report (src/impact.ts, rendered by src/html.ts)
+// ---------------------------------------------------------------------------
+
+/** A metric that may be unavailable: `value` is null when it isn't recorded, never 0. */
+export interface ImpactAvailability {
+  available: boolean;
+  /** Why the data is unavailable; null when it is available. */
+  reason: string | null;
+}
+
+export interface ImpactMonth {
+  /** Calendar month, `YYYY-MM`. */
+  month: string;
+  /** Days of the month inside the reporting period (partial months at the edges). */
+  from: string;
+  to: string;
+  days_in_period: number;
+  active_developers: number;
+  /** Active eligible (roster) developers; null without a roster. */
+  active_eligible: number | null;
+  implementations_worked_on: number;
+  implementations_completed: number;
+  stages_completed: number;
+  usage: PeriodUsage;
+}
+
+/** A developer as the impact report shows them: by name only, never by email or id. */
+export interface ImpactDeveloper {
+  developer: string;
+  eligible: boolean;
+  status: PeriodDeveloperStatus;
+  active_days: number;
+  sessions: number;
+  implementations: number;
+  implementations_completed: number;
+  /** Usage of the audit files attributed to this developer alone. */
+  usage: PeriodUsage;
+}
+
+export interface ImpactRegisterEntry {
+  space: string;
+  intent_id: string;
+  slug: string;
+  registered: boolean;
+  /** Ticket reference; null until intent metadata provides one. An intent is not a ticket. */
+  ticket: string | null;
+  /** Work type and AI-DLC flow; null until intent metadata provides them. */
+  work_type: string | null;
+  flow: string | null;
+  /** Status when the report was generated. */
+  status: string;
+  started_before_period: boolean;
+  completed_in_period: boolean;
+  /** Lifetime first start and last completion; null when not recorded. */
+  started_at: string | null;
+  completed_at: string | null;
+  /** Wall-clock hours from first start to completion; null when not completed. */
+  elapsed_hours: number | null;
+  contributors: string[];
+  stages_completed: number;
+  usage: PeriodUsage;
+  /** Engineering evidence (tests, coverage); null until evidence extraction provides it. */
+  evidence: null;
+}
+
+export interface ImpactReport {
+  impact_schema_version: number;
+  generated_at: string;
+  project: { name: string };
+  source: Report["source"];
+  aidlc_compatibility: Report["aidlc_compatibility"];
+  period: PeriodReport["period"];
+  coverage: PeriodReport["coverage"];
+  privacy: { developer_names: "shown" | "hidden" };
+  adoption: {
+    /** `roster`: eligible developers are the current roster; `observed`: no roster, so no denominator. */
+    eligibility_basis: "roster" | "observed";
+    eligible_developers: number | null;
+    /** Eligible developers with any recorded activity up to the end of the period. */
+    adopted_as_of_cutoff: number;
+    adopted_pct: number | null;
+    active_in_period: number;
+    active_eligible_in_period: number | null;
+    active_not_eligible_in_period: number;
+    recent: {
+      from: string;
+      to: string;
+      days: number;
+      active_developers: number;
+      active_eligible: number | null;
+      active_pct: number | null;
+    };
+    monthly: ImpactMonth[];
+    weekly: PeriodWeek[];
+  };
+  delivery: {
+    implementations_worked_on: number;
+    registered: number;
+    unregistered: number;
+    started_in_period: number;
+    completed_in_period: number;
+    not_completed_in_period: number;
+    /** Count of worked-on implementations by status when the report was generated. */
+    by_current_status: { status: string; implementations: number }[];
+    workflows_started: number;
+    workflows_completed: number;
+    stages_completed: number;
+    stages: PeriodStageActivity[];
+    elapsed_hours_completed: { implementations: number; median: number | null; total: number | null };
+    usage: PeriodUsage;
+    ambiguous_usage: PeriodUsage;
+    unattributed_usage: PeriodUsage;
+    tickets: ImpactAvailability & { referenced: number | null };
+    work_types: ImpactAvailability & { breakdown: { work_type: string; implementations: number }[] | null };
+    flows: ImpactAvailability & { breakdown: { flow: string; implementations: number }[] | null };
+  };
+  developers: ImpactDeveloper[];
+  data_quality: PeriodProject["data_quality"];
+  engineering_evidence: ImpactAvailability & {
+    tests_added_or_modified: number | null;
+    tests_executed: number | null;
+    coverage_pct: number | null;
+    requirements_traced: number | null;
+  };
+  register: ImpactRegisterEntry[];
+  definitions: { term: string; definition: string }[];
+  limitations: string[];
+  warnings: string[];
+}

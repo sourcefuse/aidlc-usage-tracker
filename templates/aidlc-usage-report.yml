@@ -1,6 +1,7 @@
 # Copy to .github/workflows/aidlc-usage-report.yml in your project's AI-DLC repository.
-# It reads the AI-DLC audit records merged to main and uploads CSV + JSON reports as a
-# workflow artifact. Nothing is committed back to the repository.
+# It reads the AI-DLC audit records merged to main and uploads CSV + JSON reports (and,
+# optionally, the offline engineering impact report as HTML and PDF) as a workflow artifact.
+# Nothing is committed back to the repository.
 name: AI-DLC usage report
 
 on:
@@ -15,9 +16,10 @@ on:
       - ".aidlc-usage/team.json"
   # Run on demand from the Actions tab.
   workflow_dispatch:
-  # Optional: a weekly snapshot even in quiet weeks, e.g. for a Monday review.
+  # Optional: scheduled snapshots even in quiet weeks. Pick one (or both):
   # schedule:
-  #   - cron: "0 2 * * 1" # Mondays, 02:00 UTC
+  #   - cron: "0 2 * * 1" # weekly, Mondays 02:00 UTC, e.g. for a Monday review
+  #   - cron: "0 3 1 * *" # monthly, on the 1st, e.g. with html/pdf below for a monthly impact report
 
 permissions: {}
 
@@ -44,3 +46,8 @@ jobs:
           since: 30d
           # roster: .aidlc-usage/team.json   # default location; see examples/team.json
           # retention-days: "90"
+          # Offline engineering impact report (engineering-impact-report.html + .json):
+          # html: "true"
+          # pdf: "true"                       # also a PDF; uses the Chrome preinstalled on ubuntu-latest
+          # project-name: Acme customer portal
+          # hide-developer-names: "true"      # "Developer 1", "Developer 2"… in the impact report only
