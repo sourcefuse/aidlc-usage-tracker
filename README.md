@@ -18,6 +18,8 @@ The tracker answers two questions:
 
 There is nothing to install on developer machines: no hooks, agents, databases or external services.
 A GitHub Action reads `main` whenever AI-DLC work is merged, and uploads CSV and JSON reports as a workflow artifact.
+Optionally, it also produces a customer-ready [engineering impact report](#engineering-impact-report) as a single
+offline HTML file, with a PDF copy.
 
 ## How it works
 
@@ -187,8 +189,14 @@ release unseen.
 |---|---|---|
 | `path` | `.` | Checked-out AI-DLC repository. |
 | `since` | `30d` | Start of the activity period: `<n>d` or an ISO date. |
+| `until` | now | End of the period (cutoff), an ISO date, inclusive. |
 | `roster` | `<path>/.aidlc-usage/team.json` if present | Team roster JSON. |
 | `output-dir` | `$RUNNER_TEMP/aidlc-usage-report` | Report directory, outside the checkout. |
+| `html` | `false` | Also write the [engineering impact report](#engineering-impact-report) (`engineering-impact-report.html` and `.json`). |
+| `pdf` | `false` | Also write `engineering-impact-report.pdf` (implies `html`). Uses the Chrome preinstalled on `ubuntu-latest`. |
+| `pdf-browser` | first of `google-chrome`, `chromium`, `microsoft-edge` on `PATH` | Browser executable for the PDF. |
+| `project-name` | repository name | Project name in the impact report header. |
+| `hide-developer-names` | `false` | Show developers as "Developer 1", "Developer 2"… in the impact report. |
 | `upload-artifact` | `true` | Upload the reports as an artifact. |
 | `artifact-name` | `aidlc-usage-report` | Artifact name. |
 | `retention-days` | `90` | Artifact retention, subject to repository and organisation limits. |
@@ -286,6 +294,168 @@ Timestamps are UTC. A row with no recorded activity in a range means **no record
 that the person didn't use AI-DLC. Free-text audit fields are never included, and stage names that aren't
 plain identifiers are left blank.
 
+## Period analytics
+
+`src/analytics.ts` calculates project, developer and implementation metrics for any date range from a
+report's `history`, without re-reading audit files or regenerating the report. It imports nothing from
+Node.js, so a dashboard can bundle it and run the same code in the browser on a downloaded
+`usage-report.json`.
+
+```ts
+import { generatePeriodReport } from "./src/analytics.ts";
+
+const report = JSON.parse(await (await fetch("usage-report.json")).text());
+generatePeriodReport(report, "30d"); // or "7d", "90d", "all"
+generatePeriodReport(report, { from: "2026-01-01", to: "2026-03-31" });
+```
+
+### Periods
+
+- **Periods are whole UTC days, with both ends included.** `{ from: "2026-01-01", to: "2026-01-31" }` covers
+  `2026-01-01T00:00:00Z` up to, but not including, `2026-02-01T00:00:00Z`. Timestamps and `Date`s are
+  truncated to their UTC day. Timestamps need a `Z` or `±hh:mm` offset, so the day never depends on the
+  machine's timezone.
+- **Presets end on the report's `generated_at` day** (or `options.now`): `7d` is that day and the six before
+  it. `all` runs from the first to the last recorded event.
+- **Invalid dates (such as `2026-02-30`), timestamps without an offset, and a start after the end are
+  rejected** with a `RangeError`. So are periods longer than both 3,660 days and the recorded history, so
+  `all` and any range within the history always work.
+- **A period without activity returns zeros, not an error.** `coverage` says whether the period lies
+  outside the recorded history.
+
+### Metric definitions
+
+| Metric | Definition |
+| --- | --- |
+| Active developer | An attributed developer with **any** recorded audit event in the period. |
+| `team_size`, `adoption_pct` | Roster size, and active roster members as a share of it. Both are `null` without a roster; `active_developers` then reports observed participation. The roster is today's roster, not historical team membership. |
+| `previously_active` | Activity before the period but none in it. Counted among roster members, or among all known developers without a roster. |
+| `no_recorded_activity` | Nothing recorded on `main` up to the end of the period. This doesn't prove the person didn't use AI-DLC. |
+| Developer `status` | `active`, `previously_active` or `no_recorded_activity`, by the same rules. |
+| Sessions, milestones | `SESSION_STARTED` / `SESSION_RESUMED`, workflow start, park, unpark and complete, and stage start and complete events in the period. |
+| Implementations worked on | Intents with any activity in the period, including ones started before it (`started_before_period`). |
+| Implementations completed | Intents with a `WORKFLOW_COMPLETED` event in the period. A developer's count covers intents they were active on in the period. |
+| `current_status` | The intent's status when the report was generated, not during the period. |
+| `daily`, `weekly` | Every day of the period, and ISO weeks starting on Monday. Edge weeks give their `days_in_period`. |
+
+Ambiguous and unattributed activity is never counted as a developer. It is reported in
+`project.data_quality`, `project.ambiguous_usage` and `project.unattributed_usage`, and as its own
+`by_developer` rows.
+
+### Usage for a period
+
+AI-DLC snapshots are cumulative, so summing them double-counts. For each audit file, the tracker works out
+the ledger just before the period and at its end, using the same rules as the lifetime totals (latest
+snapshot per stage and per workflow, the larger of the two). It then reports the difference. Consecutive
+periods add up to the lifetime total, and `all` equals it. Lifetime figures stay in separate
+`lifetime_usage` fields.
+
+Period usage is the **recorded change** in the snapshots, not exactly what was used on those dates: usage
+shows up when a stage or workflow completes. `usage: null` means unavailable, never 0. `partial: true`
+comes with one or more flags:
+
+| Flag | Meaning |
+| --- | --- |
+| `usage_pending` | Activity after the file's last snapshot in the period. With no snapshot at all, usage is `null`. |
+| `usage_missing` | A stage or workflow completed in the period with no usage snapshot for it at or after that point. A later snapshot of a different stage doesn't count. |
+| `baseline_missing` | Activity before the period but no earlier snapshot, so the figure may include earlier usage. |
+| `ledger_reset` | A snapshot fell below an earlier one of the same stage or workflow after the baseline, in any counter (input, output, cache read, cache write or cost), even if the token total rose. It isn't reconstructed; usage is `null`. |
+| `usage_decreased` | A reset with no earlier baseline. The latest snapshot is used, as in the lifetime totals. |
+| `inconsistent_snapshots` | A field would be negative, for example when the ledger switches between the stage and workflow totals. Usage is `null`. |
+
+Project usage covers implementation audit files only, so it reconciles with the sum of implementations.
+Cost is the change in the priced portion, and `hasUnpriced` carries over from the ledger.
+
+## Engineering impact report
+
+An optional, customer-ready snapshot of AI-DLC use on one project for a reporting period. It is a
+**single self-contained HTML file**: open it straight from disk (`file://`), offline, with no server,
+internet access or companion files. A PDF copy can be generated from it.
+
+```sh
+node src/cli.ts --repo path/to/aidlc-repo --since 2026-01-01 --until 2026-03-31 --out ./report --html
+node src/cli.ts --repo path/to/aidlc-repo --since 90d --out ./report --pdf --project-name "Acme portal"
+```
+
+| Option (CLI / Action input) | Effect |
+| --- | --- |
+| `--html` / `html: "true"` | Writes `engineering-impact-report.html` and `engineering-impact-report.json` next to the usual reports. |
+| `--pdf` / `pdf: "true"` | Also writes `engineering-impact-report.pdf` from the same HTML (implies `--html`). |
+| `--since`, `--until` / `since`, `until` | Reporting period. `<n>d` means the cutoff day and the n−1 days before it; dates are whole UTC days, both ends included. `--until` defaults to today. |
+| `--project-name` / `project-name` | Header name. Defaults to `GITHUB_REPOSITORY`, then the folder name. |
+| `--hide-developer-names` / `hide-developer-names` | Replaces names with "Developer 1", "Developer 2"… in the impact report (the CSVs and `usage-report.json` still name people). |
+| `--pdf-browser <path>` / `pdf-browser` | Browser for the PDF; see [PDF export](#pdf-export). |
+
+Without `--html` or `--pdf`, nothing changes: the same four reports are written as before. A sample
+generated from the synthetic repository is in [`examples/engineering-impact-report.html`](examples/engineering-impact-report.html)
+(download it and open it in a browser).
+
+### What it contains
+
+1. **Header:** project, reporting period, generation time, the range of recorded data and the source revision.
+2. **Executive summary:** eligible developers, adoption as of the cutoff, recent participation (last 30 days
+   of the period), implementations worked on and completed, and estimated AI cost, with a short narrative
+   built only from those figures.
+3. **Adoption and trends:** the eligible denominator, monthly and weekly charts of active developers and
+   completed implementations, and a monthly table.
+4. **Delivery and engineering activity:** registered and unregistered intents, started, completed and not
+   completed in the period, status, AI-DLC stages, median elapsed time to completion, tokens and cost.
+5. **Developer participation:** each eligible developer (and anyone else active), with their own audit
+   records' cost. Shared and unattributed usage is shown separately, never split across people.
+6. **Developer-side shift-left engineering impact:** tests, coverage and requirements-to-test evidence.
+7. **Definitions and evidence limitations.**
+8. **Implementation register** (last): every implementation active in the period, completed first.
+
+**Missing data is labelled "Unavailable", never 0.** Today that applies to ticket references, work types
+and AI-DLC flows (they need intent metadata) and to engineering evidence (it needs evidence extraction).
+Those sections fill in when that data exists; until then the register leaves out their columns and says
+so. The report makes **no productivity, QA or delivery-speed claims**: elapsed time is wall-clock time,
+not effort, and activity counts are not a measure of individual capability.
+
+Eligibility uses the **current roster**. Without one, there is no denominator and percentages are
+unavailable. People not on the roster are not counted in adoption, but their usage stays in the project totals.
+
+### One set of numbers
+
+`engineering-impact-report.json` is the report's data: the exact metrics, period, coverage and source
+identity the HTML shows. The same payload is embedded in the HTML as
+`<script type="application/json" id="engineering-impact-data">`. It is built by `src/impact.ts` from the
+[period analytics](#period-analytics) and imports nothing from Node.js, so a dashboard can reuse it
+rather than recompute KPIs. Its version is `impact_schema_version`; changes will be additive.
+
+### Safety and privacy
+
+- **No network, no scripts.** The HTML carries a Content-Security-Policy that blocks scripts and every
+  external resource (`default-src 'none'`). All styles and SVG charts are inline.
+- **Everything is escaped.** Names, slugs and statuses from the repository are HTML-escaped, and the
+  embedded JSON cannot close its element.
+- **No free text.** Prompts, requirements and other free-text audit fields are never read, so they can't
+  appear. Developer names (but not emails) are shown unless `--hide-developer-names` is set.
+
+### PDF export
+
+`--pdf` prints the HTML report to `engineering-impact-report.pdf` using a **locally installed Chrome,
+Chromium or Microsoft Edge** in headless mode. Nothing is downloaded, and no npm package is needed. Normal
+HTML generation never needs a browser.
+
+- **Finding the browser:** `--pdf-browser`, then `AIDLC_PDF_BROWSER`, then `CHROME_PATH`, then
+  `google-chrome`, `chromium`, `chromium-browser` or `microsoft-edge` on `PATH`, then the standard
+  macOS and Windows install locations.
+- **Supported environments:** GitHub's `ubuntu-latest` runners (Chrome is preinstalled), Linux, macOS and
+  Windows with one of those browsers. In a container, install `chromium` (for example
+  `apt-get install chromium`). When running as root, the browser's sandbox is turned off, as Chrome requires.
+- **Offline and contained:** the browser runs with a throwaway profile, extensions and background
+  services off, all host names unresolvable and a dead proxy. Its temporary files live in the output
+  directory and are removed afterwards. The report's CSP keeps the page inert.
+- **Layout:** A4, with table headers repeated on every page, no rows or charts split across pages, and
+  the register starting on a new page. The text is selectable and searchable.
+- **If it fails** (no browser, a crash, a timeout after 120 s, or output that isn't a valid PDF), the
+  command exits with an error that says why and how to fix it. The HTML and other reports are still
+  written, no PDF is left behind, and a PDF from an earlier run is removed. In the Action, the artifact is
+  still uploaded.
+- **Alternative:** open the HTML report in any browser and use **Print → Save as PDF**. The print
+  layout is the same.
+
 ## Run it locally
 
 You need Node.js 22.18 or later. There's no `npm install` and no build step:
@@ -293,6 +463,7 @@ You need Node.js 22.18 or later. There's no `npm install` and no build step:
 ```sh
 git clone https://github.com/sourcefuse/aidlc-usage-tracker
 node aidlc-usage-tracker/src/cli.ts --repo path/to/your-aidlc-repo --since 30d --out ./report
+# add --html for the engineering impact report, or --pdf for a PDF of it as well
 ```
 
 ## Limitations
@@ -331,12 +502,12 @@ The reporter treats the repository it reads as untrusted input.
 - **Free text is never read.** Only an allow-list of fields is parsed out of each audit block.
 - **Safe git calls.** git runs without a shell, with fixed arguments, a literal pathspec, and no pager or
   diff drivers.
-- **Safe writes.** Output goes only to the four report files. They are created through `O_NOFOLLOW`
-  with owner-only permissions, and never inside `aidlc/`.
+- **Safe writes.** Output goes only to the four report files, plus the impact report files when requested.
+  They are created through `O_NOFOLLOW` with owner-only permissions, and never inside `aidlc/`.
 - **Runtime sandbox.** In the GitHub Action, Node's
   [permission model](https://nodejs.org/api/permissions.html) enforces the same boundary at runtime:
   the process can read only its own source, the repository and the roster, and can write only to the
-  output directory.
+  output directory. Child processes are `git log` and, with `pdf`, the offline headless browser.
 
 See [SECURITY.md](SECURITY.md). Reports include developer names and emails from git history, and are
 visible to anyone who can read the repository's Actions artifacts. Treat your AI-DLC repository as
@@ -351,6 +522,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
   - `accounting.ts`: the accounting rules;
   - `git.ts`: attribution;
   - `report.ts`: assembling the report;
+  - `analytics.ts`: date-range analytics;
+  - `impact.ts`, `html.ts`, `pdf.ts`: the engineering impact report, its HTML and its PDF export;
   - `output.ts`: CSV, JSON and safe writes;
   - `cli.ts`: the command line;
   - `index.ts`: the public API.

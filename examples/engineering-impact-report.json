@@ -1,0 +1,499 @@
+{
+  "impact_schema_version": 1,
+  "generated_at": "2026-12-26T16:02:58.485Z",
+  "project": {
+    "name": "Sample project"
+  },
+  "source": {
+    "repo": null,
+    "ref": "main",
+    "commit": "890daa10accaa2d3c9a5845b47cb98cb8351635b",
+    "shallow": false
+  },
+  "aidlc_compatibility": {
+    "records_tested": "2.10.0",
+    "format_checked": "2.11.1"
+  },
+  "period": {
+    "from": "2026-01-01",
+    "to": "2026-02-28",
+    "days": 59,
+    "start": "2026-01-01T00:00:00.000Z",
+    "end": "2026-03-01T00:00:00.000Z"
+  },
+  "coverage": {
+    "history_from": "2026-01-01T09:00:00.000Z",
+    "history_to": "2026-02-17T09:30:00.000Z",
+    "starts_before_history": true,
+    "ends_after_history": true,
+    "empty": false
+  },
+  "privacy": {
+    "developer_names": "shown"
+  },
+  "adoption": {
+    "eligibility_basis": "roster",
+    "eligible_developers": 3,
+    "adopted_as_of_cutoff": 2,
+    "adopted_pct": 66.67,
+    "active_in_period": 2,
+    "active_eligible_in_period": 2,
+    "active_not_eligible_in_period": 0,
+    "recent": {
+      "from": "2026-01-30",
+      "to": "2026-02-28",
+      "days": 30,
+      "active_developers": 2,
+      "active_eligible": 2,
+      "active_pct": 66.67
+    },
+    "monthly": [
+      {
+        "month": "2026-01",
+        "from": "2026-01-01",
+        "to": "2026-01-31",
+        "days_in_period": 31,
+        "active_developers": 2,
+        "active_eligible": 2,
+        "implementations_worked_on": 2,
+        "implementations_completed": 1,
+        "stages_completed": 3,
+        "usage": {
+          "usage": {
+            "input": 520,
+            "output": 11500,
+            "cacheRead": 1550000,
+            "cacheWrite": 20500,
+            "costUsd": 6.6,
+            "hasUnpriced": false
+          },
+          "partial": true,
+          "flags": [
+            "usage_missing",
+            "usage_pending"
+          ]
+        }
+      },
+      {
+        "month": "2026-02",
+        "from": "2026-02-01",
+        "to": "2026-02-28",
+        "days_in_period": 28,
+        "active_developers": 2,
+        "active_eligible": 2,
+        "implementations_worked_on": 2,
+        "implementations_completed": 2,
+        "stages_completed": 3,
+        "usage": {
+          "usage": {
+            "input": 620,
+            "output": 13300,
+            "cacheRead": 1850000,
+            "cacheWrite": 24000,
+            "costUsd": 7.6,
+            "hasUnpriced": false
+          },
+          "partial": false,
+          "flags": []
+        }
+      }
+    ],
+    "weekly": [
+      {
+        "week_start": "2025-12-29",
+        "days_in_period": 4,
+        "active_developers": 2,
+        "events": 7,
+        "sessions": 1,
+        "stages_completed": 3
+      },
+      {
+        "week_start": "2026-01-05",
+        "days_in_period": 7,
+        "active_developers": 0,
+        "events": 0,
+        "sessions": 0,
+        "stages_completed": 0
+      },
+      {
+        "week_start": "2026-01-12",
+        "days_in_period": 7,
+        "active_developers": 0,
+        "events": 0,
+        "sessions": 0,
+        "stages_completed": 0
+      },
+      {
+        "week_start": "2026-01-19",
+        "days_in_period": 7,
+        "active_developers": 0,
+        "events": 0,
+        "sessions": 0,
+        "stages_completed": 0
+      },
+      {
+        "week_start": "2026-01-26",
+        "days_in_period": 7,
+        "active_developers": 0,
+        "events": 0,
+        "sessions": 0,
+        "stages_completed": 0
+      },
+      {
+        "week_start": "2026-02-02",
+        "days_in_period": 7,
+        "active_developers": 1,
+        "events": 5,
+        "sessions": 1,
+        "stages_completed": 2
+      },
+      {
+        "week_start": "2026-02-09",
+        "days_in_period": 7,
+        "active_developers": 0,
+        "events": 0,
+        "sessions": 0,
+        "stages_completed": 0
+      },
+      {
+        "week_start": "2026-02-16",
+        "days_in_period": 7,
+        "active_developers": 1,
+        "events": 4,
+        "sessions": 1,
+        "stages_completed": 1
+      },
+      {
+        "week_start": "2026-02-23",
+        "days_in_period": 6,
+        "active_developers": 0,
+        "events": 0,
+        "sessions": 0,
+        "stages_completed": 0
+      }
+    ]
+  },
+  "delivery": {
+    "implementations_worked_on": 4,
+    "registered": 1,
+    "unregistered": 3,
+    "started_in_period": 4,
+    "completed_in_period": 3,
+    "not_completed_in_period": 1,
+    "by_current_status": [
+      {
+        "status": "complete",
+        "implementations": 3
+      },
+      {
+        "status": "in-flight",
+        "implementations": 1
+      }
+    ],
+    "workflows_started": 4,
+    "workflows_completed": 3,
+    "stages_completed": 6,
+    "stages": [
+      {
+        "stage": "code-generation",
+        "started": 0,
+        "completed": 4
+      },
+      {
+        "stage": "requirements-analysis",
+        "started": 0,
+        "completed": 2
+      }
+    ],
+    "elapsed_hours_completed": {
+      "implementations": 3,
+      "median": 23.5,
+      "total": 58.5
+    },
+    "usage": {
+      "usage": {
+        "input": 1140,
+        "output": 24800,
+        "cacheRead": 3400000,
+        "cacheWrite": 44500,
+        "costUsd": 14.2,
+        "hasUnpriced": false
+      },
+      "partial": true,
+      "flags": [
+        "usage_missing",
+        "usage_pending"
+      ]
+    },
+    "ambiguous_usage": {
+      "usage": null,
+      "partial": false,
+      "flags": []
+    },
+    "unattributed_usage": {
+      "usage": null,
+      "partial": false,
+      "flags": []
+    },
+    "tickets": {
+      "available": false,
+      "reason": "Ticket references, work types and AI-DLC flows need intent metadata, which these AI-DLC records don't provide.",
+      "referenced": null
+    },
+    "work_types": {
+      "available": false,
+      "reason": "Ticket references, work types and AI-DLC flows need intent metadata, which these AI-DLC records don't provide.",
+      "breakdown": null
+    },
+    "flows": {
+      "available": false,
+      "reason": "Ticket references, work types and AI-DLC flows need intent metadata, which these AI-DLC records don't provide.",
+      "breakdown": null
+    }
+  },
+  "developers": [
+    {
+      "developer": "Dev A",
+      "eligible": true,
+      "status": "active",
+      "active_days": 3,
+      "sessions": 2,
+      "implementations": 2,
+      "implementations_completed": 2,
+      "usage": {
+        "usage": {
+          "input": 900,
+          "output": 20000,
+          "cacheRead": 2700000,
+          "cacheWrite": 35500,
+          "costUsd": 11.35,
+          "hasUnpriced": false
+        },
+        "partial": false,
+        "flags": []
+      }
+    },
+    {
+      "developer": "Dev B",
+      "eligible": true,
+      "status": "active",
+      "active_days": 3,
+      "sessions": 1,
+      "implementations": 2,
+      "implementations_completed": 1,
+      "usage": {
+        "usage": {
+          "input": 240,
+          "output": 4800,
+          "cacheRead": 700000,
+          "cacheWrite": 9000,
+          "costUsd": 2.85,
+          "hasUnpriced": false
+        },
+        "partial": true,
+        "flags": [
+          "usage_missing",
+          "usage_pending"
+        ]
+      }
+    },
+    {
+      "developer": "Dev C",
+      "eligible": true,
+      "status": "no_recorded_activity",
+      "active_days": 0,
+      "sessions": 0,
+      "implementations": 0,
+      "implementations_completed": 0,
+      "usage": {
+        "usage": null,
+        "partial": false,
+        "flags": []
+      }
+    }
+  ],
+  "data_quality": {
+    "ambiguous_events": 0,
+    "unattributed_events": 0,
+    "unregistered_implementations": 3
+  },
+  "engineering_evidence": {
+    "available": false,
+    "reason": "Test, coverage and requirements-to-test evidence needs engineering evidence extraction, which these AI-DLC records don't provide.",
+    "tests_added_or_modified": null,
+    "tests_executed": null,
+    "coverage_pct": null,
+    "requirements_traced": null
+  },
+  "register": [
+    {
+      "space": "default",
+      "intent_id": "260216-sample-audit-log",
+      "slug": "260216-sample-audit-log",
+      "registered": false,
+      "ticket": null,
+      "work_type": null,
+      "flow": null,
+      "status": "complete",
+      "started_before_period": false,
+      "completed_in_period": true,
+      "started_at": "2026-02-16T10:00:00.000Z",
+      "completed_at": "2026-02-17T09:30:00.000Z",
+      "elapsed_hours": 23.5,
+      "contributors": [
+        "Dev B"
+      ],
+      "stages_completed": 1,
+      "usage": {
+        "usage": {
+          "input": 240,
+          "output": 4800,
+          "cacheRead": 700000,
+          "cacheWrite": 9000,
+          "costUsd": 2.85,
+          "hasUnpriced": false
+        },
+        "partial": false,
+        "flags": []
+      },
+      "evidence": null
+    },
+    {
+      "space": "default",
+      "intent_id": "260203-sample-export",
+      "slug": "260203-sample-export",
+      "registered": false,
+      "ticket": null,
+      "work_type": null,
+      "flow": null,
+      "status": "complete",
+      "started_before_period": false,
+      "completed_in_period": true,
+      "started_at": "2026-02-03T09:00:00.000Z",
+      "completed_at": "2026-02-04T16:00:00.000Z",
+      "elapsed_hours": 31,
+      "contributors": [
+        "Dev A"
+      ],
+      "stages_completed": 2,
+      "usage": {
+        "usage": {
+          "input": 380,
+          "output": 8500,
+          "cacheRead": 1150000,
+          "cacheWrite": 15000,
+          "costUsd": 4.75,
+          "hasUnpriced": false
+        },
+        "partial": false,
+        "flags": []
+      },
+      "evidence": null
+    },
+    {
+      "space": "default",
+      "intent_id": "0190-sample-1",
+      "slug": "sample-feature",
+      "registered": true,
+      "ticket": null,
+      "work_type": null,
+      "flow": null,
+      "status": "complete",
+      "started_before_period": false,
+      "completed_in_period": true,
+      "started_at": "2026-01-01T09:00:00.000Z",
+      "completed_at": "2026-01-01T13:00:00.000Z",
+      "elapsed_hours": 4,
+      "contributors": [
+        "Dev A"
+      ],
+      "stages_completed": 2,
+      "usage": {
+        "usage": {
+          "input": 520,
+          "output": 11500,
+          "cacheRead": 1550000,
+          "cacheWrite": 20500,
+          "costUsd": 6.6,
+          "hasUnpriced": false
+        },
+        "partial": false,
+        "flags": []
+      },
+      "evidence": null
+    },
+    {
+      "space": "default",
+      "intent_id": "260102-sample-fix",
+      "slug": "260102-sample-fix",
+      "registered": false,
+      "ticket": null,
+      "work_type": null,
+      "flow": null,
+      "status": "in-flight",
+      "started_before_period": false,
+      "completed_in_period": false,
+      "started_at": "2026-01-02T09:00:00.000Z",
+      "completed_at": null,
+      "elapsed_hours": null,
+      "contributors": [
+        "Dev B"
+      ],
+      "stages_completed": 1,
+      "usage": {
+        "usage": null,
+        "partial": true,
+        "flags": [
+          "usage_missing",
+          "usage_pending"
+        ]
+      },
+      "evidence": null
+    }
+  ],
+  "definitions": [
+    {
+      "term": "Eligible developer",
+      "definition": "A member of the team roster (.aidlc-usage/team.json). The roster is the current team, not historical membership. Without a roster there is no denominator and percentages are unavailable."
+    },
+    {
+      "term": "Adopted (as of cutoff)",
+      "definition": "An eligible developer with any AI-DLC activity recorded on main up to the last day of the reporting period."
+    },
+    {
+      "term": "Active",
+      "definition": "A developer with any AI-DLC audit event recorded in the window, attributed to them through git history."
+    },
+    {
+      "term": "Recent participation",
+      "definition": "Active developers in the last 30 days of the reporting period (or the whole period when it is shorter)."
+    },
+    {
+      "term": "Implementation (intent)",
+      "definition": "One AI-DLC intent: a unit of work with its own audit trail. An intent is not a ticket; one ticket can span several intents or none."
+    },
+    {
+      "term": "Completed",
+      "definition": "An implementation whose AI-DLC workflow recorded a completion within the reporting period."
+    },
+    {
+      "term": "Elapsed time",
+      "definition": "Wall-clock time from an implementation's first workflow start to its completion. It includes nights, weekends and waiting time, and is not effort."
+    },
+    {
+      "term": "Token usage and cost",
+      "definition": "AI-DLC's own recorded token counts, and its cost estimates at list price. They are estimates, not a bill, and appear when a stage or workflow completes."
+    }
+  ],
+  "limitations": [
+    "Only work merged to main is counted, and identity is the git author of the audit records.",
+    "Activity counts describe how AI-DLC was used. They do not measure individual capability, effort or productivity, and no productivity gain or loss is claimed.",
+    "Token usage for a period is the recorded change in cumulative snapshots, which appear when stages and workflows complete.",
+    "Ticket references, work types and AI-DLC flows need intent metadata, which these AI-DLC records don't provide.",
+    "Test, coverage and requirements-to-test evidence needs engineering evidence extraction, which these AI-DLC records don't provide. The engineering evidence section is therefore unavailable rather than zero.",
+    "Eligibility uses the current roster; people who joined or left during the period are not distinguished.",
+    "The reporting period starts before the first recorded activity (2026-01-01); no earlier data exists.",
+    "Some token and cost figures are partial (usage_missing, usage_pending); they are marked *."
+  ],
+  "warnings": []
+}

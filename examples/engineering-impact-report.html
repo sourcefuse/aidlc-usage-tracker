@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; script-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="generator" content="aidlc-usage-tracker">
+<title>Sample project: AI-DLC engineering impact, 2026-01-01 to 2026-02-28</title>
+<style>
+:root{color-scheme:light;--ink:#1b1f24;--muted:#5b6470;--line:#d9dee4;--soft:#f4f6f8;--accent:#2457a6;--accent-soft:#dbe6f6;--warn:#8a5a00;--warn-bg:#fff6e0}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#fff;color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+main{max-width:1040px;margin:0 auto;padding:32px 16px 64px}
+h1{font-size:28px;line-height:1.2;margin:4px 0 16px}
+h2{font-size:20px;margin:40px 0 12px;padding-bottom:6px;border-bottom:2px solid var(--accent-soft)}
+h3{font-size:15px;margin:24px 0 8px}
+p,ul{margin:8px 0}
+code{font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.eyebrow{margin:0;color:var(--accent);font-weight:600;text-transform:uppercase;letter-spacing:.06em;font-size:12px}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 24px;margin:0;padding:12px 16px;background:var(--soft);border-radius:8px}
+.meta dt{font-size:12px;color:var(--muted)}.meta dd{margin:0}
+.muted{color:var(--muted);font-size:13px}
+.na{color:var(--muted);font-style:italic}
+.partial{color:var(--warn);font-weight:700}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:12px 0}
+.kpi{border:1px solid var(--line);border-radius:8px;padding:12px}
+.kpi-label{font-size:12px;color:var(--muted)}
+.kpi-value{font-size:24px;font-weight:650;margin:2px 0}
+.kpi-value small{font-size:14px;font-weight:500;color:var(--muted)}
+.kpi-note{font-size:12px;color:var(--muted)}
+.narrative li{margin:4px 0}
+.notice{background:var(--warn-bg);border-left:4px solid var(--warn);padding:8px 12px;border-radius:4px}
+.empty{color:var(--muted);font-style:italic}
+table{width:100%;border-collapse:collapse;margin:8px 0 16px;font-size:13px}
+th,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:break-word}
+thead th{background:var(--soft);font-weight:600;border-bottom:2px solid var(--line)}
+table.compact{max-width:720px}
+table.numeric td:not(:first-child),table.numeric th:not(:first-child){text-align:right}
+table.numeric td{white-space:nowrap}table.numeric td:first-child{white-space:normal;min-width:7em}
+table.register th:first-child{width:32%}
+.slug,.id{overflow-wrap:anywhere}
+.slug{font-weight:600}.id{font-size:11px}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+figure.chart{margin:8px 0;border:1px solid var(--line);border-radius:8px;padding:8px 8px 0}
+figcaption{font-size:13px;font-weight:600;margin:0 4px 4px}
+svg{width:100%;height:auto;display:block}
+.bar{fill:var(--accent)}.grid{stroke:var(--line);stroke-width:1}.baseline{stroke:var(--muted);stroke-width:1}
+.axis{fill:var(--muted);font-size:11px}.value{fill:var(--ink);font-size:11px}
+.definitions dt{font-weight:600;margin-top:8px}.definitions dd{margin:0 0 4px}
+footer{margin-top:48px;color:var(--muted);font-size:12px;border-top:1px solid var(--line);padding-top:12px}
+@media (max-width:640px){main{padding:20px 16px 48px}h1{font-size:22px}table{font-size:12px}th,td{padding:4px 6px}}
+@page{size:A4;margin:16mm 14mm 18mm}
+@media print{
+body{font-size:11pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+main{max-width:none;padding:0}
+h2{break-after:avoid;page-break-after:avoid;margin-top:24px}
+h3{break-after:avoid;page-break-after:avoid}
+thead{display:table-header-group}
+tr,figure,.kpi,.notice,.meta{break-inside:avoid;page-break-inside:avoid}
+.charts{display:block}
+figure.chart{margin:0 0 10px}
+figure.chart svg{height:50mm;width:auto;max-width:100%;margin:0 auto}
+section#register{break-before:page;page-break-before:always}
+table{font-size:9pt}
+a{color:inherit;text-decoration:none}
+}</style>
+</head>
+<body>
+<main>
+<header class="report-header">
+<p class="eyebrow">AI-DLC engineering impact report</p>
+<h1>Sample project</h1>
+<dl class="meta">
+<div><dt>Reporting period</dt><dd data-metric="period">2026-01-01 to 2026-02-28 <span class="muted">(59 days, UTC)</span></dd></div>
+<div><dt>Data available</dt><dd>2026-01-01 to 2026-02-17</dd></div>
+<div><dt>Generated</dt><dd>2026-12-26 16:02 UTC</dd></div>
+<div><dt>Source revision</dt><dd>main, commit <code>890daa10acca</code></dd></div>
+</dl>
+</header>
+<section id="summary">
+<h2>Executive summary</h2>
+<div class="kpis">
+<div class="kpi"><div class="kpi-label">Eligible developers</div><div class="kpi-value" data-metric="eligible_developers">3</div><div class="kpi-note">Current team roster</div></div>
+<div class="kpi"><div class="kpi-label">Adopted as of cutoff</div><div class="kpi-value" data-metric="adopted_as_of_cutoff">2 <small>(66.7%)</small></div><div class="kpi-note">Any recorded use by 2026-02-28</div></div>
+<div class="kpi"><div class="kpi-label">Recent participation</div><div class="kpi-value" data-metric="recent_active">2 <small>(66.7%)</small></div><div class="kpi-note">Active 2026-01-30 to 2026-02-28</div></div>
+<div class="kpi"><div class="kpi-label">Implementations worked on</div><div class="kpi-value" data-metric="implementations_worked_on">4</div><div class="kpi-note">Intents with activity in the period</div></div>
+<div class="kpi"><div class="kpi-label">Implementations completed</div><div class="kpi-value" data-metric="completed_in_period">3</div><div class="kpi-note">Workflow completed in the period</div></div>
+<div class="kpi"><div class="kpi-label">Estimated AI cost</div><div class="kpi-value" data-metric="cost_usd">$14.20<sup class="partial" title="Partial figure">*</sup></div><div class="kpi-note">AI-DLC list-price estimate</div></div>
+</div>
+<ul class="narrative"><li>2 of 3 eligible developers (66.7%) had used AI-DLC by 2026-02-28.</li><li>2 eligible developers (66.7%) were active between 2026-01-30 and 2026-02-28.</li><li>4 implementations had AI-DLC activity in the period and 3 completed their workflow.</li><li>Completed implementations took a median of 23.5 h wall-clock time from first start to completion.</li><li>Developer-side engineering evidence (tests, coverage) is not yet recorded, so no shift-left impact is reported.</li></ul>
+</section>
+<section id="adoption">
+<h2>Adoption and trends</h2>
+<table class="compact">
+<thead><tr><th scope="col">Measure</th><th scope="col">Value</th><th scope="col">Basis</th></tr></thead>
+<tbody>
+<tr><td>Eligible developers</td><td>3</td><td>Current roster</td></tr>
+<tr><td>Adopted as of cutoff</td><td>2</td><td>Eligible developers with activity on or before 2026-02-28</td></tr>
+<tr><td>Adoption rate</td><td>66.7%</td><td>Adopted ÷ eligible</td></tr>
+<tr><td>Active in the period</td><td>2</td><td>2 eligible, 0 not on the roster</td></tr>
+<tr><td>Recent participation (30 days)</td><td>2</td><td>2026-01-30 to 2026-02-28</td></tr>
+</tbody>
+</table>
+<p class="muted">Developers not on the roster are not counted in adoption, but their project usage is included in the project totals.</p>
+<div class="charts">
+<figure class="chart">
+<figcaption>Active developers per month</figcaption>
+<svg viewBox="0 0 680 230" role="img" aria-label="Active developers per month. 2026-01: 2, 2026-02: 2" preserveAspectRatio="xMidYMid meet">
+<line class="grid" x1="44" x2="672" y1="190" y2="190"/><text class="axis" x="38" y="194" text-anchor="end">0</text><line class="grid" x1="44" x2="672" y1="146.5" y2="146.5"/><text class="axis" x="38" y="150.5" text-anchor="end">1</text><line class="grid" x1="44" x2="672" y1="103" y2="103"/><text class="axis" x="38" y="107" text-anchor="end">2</text><line class="grid" x1="44" x2="672" y1="59.5" y2="59.5"/><text class="axis" x="38" y="63.5" text-anchor="end">3</text><line class="grid" x1="44" x2="672" y1="16" y2="16"/><text class="axis" x="38" y="20" text-anchor="end">4</text><rect class="bar" x="180" y="103" width="42" height="87"><title>2026-01: 2 developers</title></rect><text class="value" x="201" y="99" text-anchor="middle">2</text><text class="axis" x="201" y="206" text-anchor="middle">2026-01</text><rect class="bar" x="494" y="103" width="42" height="87"><title>2026-02: 2 developers</title></rect><text class="value" x="515" y="99" text-anchor="middle">2</text><text class="axis" x="515" y="206" text-anchor="middle">2026-02</text><line class="baseline" x1="44" x2="672" y1="190" y2="190"/>
+
+</svg>
+</figure>
+<figure class="chart">
+<figcaption>Implementations completed per month</figcaption>
+<svg viewBox="0 0 680 230" role="img" aria-label="Implementations completed per month. 2026-01: 1, 2026-02: 2" preserveAspectRatio="xMidYMid meet">
+<line class="grid" x1="44" x2="672" y1="190" y2="190"/><text class="axis" x="38" y="194" text-anchor="end">0</text><line class="grid" x1="44" x2="672" y1="146.5" y2="146.5"/><text class="axis" x="38" y="150.5" text-anchor="end">1</text><line class="grid" x1="44" x2="672" y1="103" y2="103"/><text class="axis" x="38" y="107" text-anchor="end">2</text><line class="grid" x1="44" x2="672" y1="59.5" y2="59.5"/><text class="axis" x="38" y="63.5" text-anchor="end">3</text><line class="grid" x1="44" x2="672" y1="16" y2="16"/><text class="axis" x="38" y="20" text-anchor="end">4</text><rect class="bar" x="180" y="146.5" width="42" height="43.5"><title>2026-01: 1 implementations</title></rect><text class="value" x="201" y="142.5" text-anchor="middle">1</text><text class="axis" x="201" y="206" text-anchor="middle">2026-01</text><rect class="bar" x="494" y="103" width="42" height="87"><title>2026-02: 2 implementations</title></rect><text class="value" x="515" y="99" text-anchor="middle">2</text><text class="axis" x="515" y="206" text-anchor="middle">2026-02</text><line class="baseline" x1="44" x2="672" y1="190" y2="190"/>
+
+</svg>
+</figure>
+<figure class="chart">
+<figcaption>Active developers per week (week starting)</figcaption>
+<svg viewBox="0 0 680 230" role="img" aria-label="Active developers per week (week starting). 12-29: 2, 01-05: 0, 01-12: 0, 01-19: 0, 01-26: 0, 02-02: 1, 02-09: 0, 02-16: 1, 02-23: 0" preserveAspectRatio="xMidYMid meet">
+<line class="grid" x1="44" x2="672" y1="190" y2="190"/><text class="axis" x="38" y="194" text-anchor="end">0</text><line class="grid" x1="44" x2="672" y1="146.5" y2="146.5"/><text class="axis" x="38" y="150.5" text-anchor="end">1</text><line class="grid" x1="44" x2="672" y1="103" y2="103"/><text class="axis" x="38" y="107" text-anchor="end">2</text><line class="grid" x1="44" x2="672" y1="59.5" y2="59.5"/><text class="axis" x="38" y="63.5" text-anchor="end">3</text><line class="grid" x1="44" x2="672" y1="16" y2="16"/><text class="axis" x="38" y="20" text-anchor="end">4</text><rect class="bar" x="57.888888888888886" y="103" width="42" height="87"><title>12-29: 2 developers</title></rect><text class="value" x="78.88888888888889" y="99" text-anchor="middle">2</text><text class="axis" x="78.88888888888889" y="206" text-anchor="middle">12-29</text><rect class="bar" x="127.66666666666666" y="190" width="42" height="0"><title>01-05: 0 developers</title></rect><text class="axis" x="148.66666666666666" y="206" text-anchor="middle">01-05</text><rect class="bar" x="197.44444444444443" y="190" width="42" height="0"><title>01-12: 0 developers</title></rect><text class="axis" x="218.44444444444443" y="206" text-anchor="middle">01-12</text><rect class="bar" x="267.2222222222222" y="190" width="42" height="0"><title>01-19: 0 developers</title></rect><text class="axis" x="288.2222222222222" y="206" text-anchor="middle">01-19</text><rect class="bar" x="337" y="190" width="42" height="0"><title>01-26: 0 developers</title></rect><text class="axis" x="358" y="206" text-anchor="middle">01-26</text><rect class="bar" x="406.7777777777777" y="146.5" width="42" height="43.5"><title>02-02: 1 developers</title></rect><text class="value" x="427.7777777777777" y="142.5" text-anchor="middle">1</text><text class="axis" x="427.7777777777777" y="206" text-anchor="middle">02-02</text><rect class="bar" x="476.55555555555554" y="190" width="42" height="0"><title>02-09: 0 developers</title></rect><text class="axis" x="497.55555555555554" y="206" text-anchor="middle">02-09</text><rect class="bar" x="546.3333333333333" y="146.5" width="42" height="43.5"><title>02-16: 1 developers</title></rect><text class="value" x="567.3333333333333" y="142.5" text-anchor="middle">1</text><text class="axis" x="567.3333333333333" y="206" text-anchor="middle">02-16</text><rect class="bar" x="616.1111111111111" y="190" width="42" height="0"><title>02-23: 0 developers</title></rect><text class="axis" x="637.1111111111111" y="206" text-anchor="middle">02-23</text><line class="baseline" x1="44" x2="672" y1="190" y2="190"/>
+
+</svg>
+</figure>
+</div>
+<table class="numeric">
+<thead><tr><th scope="col">Month</th><th scope="col">Days in period</th><th scope="col">Active developers</th><th scope="col">Worked on</th><th scope="col">Completed</th><th scope="col">Stages completed</th><th scope="col">Tokens</th><th scope="col">Est. cost</th></tr></thead>
+<tbody>
+<tr><td>2026-01</td><td>31</td><td>2</td><td>2</td><td>1</td><td>3</td><td>1,582,520<sup class="partial" title="Partial figure">*</sup></td><td>$6.60<sup class="partial" title="Partial figure">*</sup></td></tr>
+<tr><td>2026-02</td><td>28</td><td>2</td><td>2</td><td>2</td><td>3</td><td>1,887,920</td><td>$7.60</td></tr>
+</tbody>
+</table>
+</section>
+<section id="delivery">
+<h2>Delivery and engineering activity</h2>
+<table class="compact">
+<thead><tr><th scope="col">Measure</th><th scope="col">Value</th></tr></thead>
+<tbody>
+<tr><td>Implementations worked on</td><td>4</td></tr>
+<tr><td>Registered in the intent registry</td><td>1</td></tr>
+<tr><td>Audited but not registered</td><td>3</td></tr>
+<tr><td>First started in the period</td><td>4</td></tr>
+<tr><td>Completed in the period</td><td>3</td></tr>
+<tr><td>Not completed in the period</td><td>1</td></tr>
+<tr><td>Workflows started / completed</td><td>4 / 3</td></tr>
+<tr><td>Stages completed</td><td>6</td></tr>
+<tr><td>Median elapsed time to completion</td><td>23.5 h <span class="muted">(3 completed)</span></td></tr>
+<tr><td>Tokens recorded</td><td>3,470,440<sup class="partial" title="Partial figure">*</sup></td></tr>
+<tr><td>Estimated AI cost</td><td>$14.20<sup class="partial" title="Partial figure">*</sup></td></tr>
+</tbody>
+</table>
+<h3>Status when the report was generated</h3>
+<table class="compact">
+<thead><tr><th scope="col">Status</th><th scope="col">Implementations</th></tr></thead>
+<tbody>
+<tr><td>complete</td><td>3</td></tr>
+<tr><td>in-flight</td><td>1</td></tr>
+</tbody>
+</table>
+<h3>AI-DLC stages in the period</h3>
+<table class="compact">
+<thead><tr><th scope="col">Stage</th><th scope="col">Started</th><th scope="col">Completed</th></tr></thead>
+<tbody>
+<tr><td>code-generation</td><td>0</td><td>4</td></tr>
+<tr><td>requirements-analysis</td><td>0</td><td>2</td></tr>
+</tbody>
+</table>
+<h3>Tickets, work types and flows</h3>
+<p class="notice"><strong>Unavailable.</strong> Ticket references, work types and AI-DLC flows need intent metadata, which these AI-DLC records don&#39;t provide.</p>
+</section>
+<section id="developers">
+<h2>Developer participation</h2>
+<p class="muted">Counts show where AI-DLC was used. They are not a measure of individual capability or output. Shared work is credited to each participant's own audit records only, never duplicated across contributors.</p>
+<table class="numeric">
+<thead><tr><th scope="col">Developer</th><th scope="col">Eligible</th><th scope="col">Status</th><th scope="col">Active days</th><th scope="col">Sessions</th><th scope="col">Implementations</th><th scope="col">Completed</th><th scope="col">Est. cost (own records)</th></tr></thead>
+<tbody>
+<tr><td>Dev A</td><td>Yes</td><td>active</td><td>3</td><td>2</td><td>2</td><td>2</td><td>$11.35</td></tr>
+<tr><td>Dev B</td><td>Yes</td><td>active</td><td>3</td><td>1</td><td>2</td><td>1</td><td>$2.85<sup class="partial" title="Partial figure">*</sup></td></tr>
+<tr><td>Dev C</td><td>Yes</td><td>no recorded activity</td><td>0</td><td>0</td><td>0</td><td>0</td><td><span class="na">Unavailable</span></td></tr>
+</tbody>
+</table>
+</section>
+<section id="engineering-evidence">
+<h2>Developer-side shift-left engineering impact</h2>
+<p class="notice"><strong>Unavailable.</strong> Test, coverage and requirements-to-test evidence needs engineering evidence extraction, which these AI-DLC records don&#39;t provide.</p>
+<p class="muted">This section describes developer-side testing evidence only. It does not describe QA team productivity.</p>
+</section>
+<section id="about">
+<h2>Definitions and evidence limitations</h2>
+<dl class="definitions">
+<dt>Eligible developer</dt><dd>A member of the team roster (.aidlc-usage/team.json). The roster is the current team, not historical membership. Without a roster there is no denominator and percentages are unavailable.</dd>
+<dt>Adopted (as of cutoff)</dt><dd>An eligible developer with any AI-DLC activity recorded on main up to the last day of the reporting period.</dd>
+<dt>Active</dt><dd>A developer with any AI-DLC audit event recorded in the window, attributed to them through git history.</dd>
+<dt>Recent participation</dt><dd>Active developers in the last 30 days of the reporting period (or the whole period when it is shorter).</dd>
+<dt>Implementation (intent)</dt><dd>One AI-DLC intent: a unit of work with its own audit trail. An intent is not a ticket; one ticket can span several intents or none.</dd>
+<dt>Completed</dt><dd>An implementation whose AI-DLC workflow recorded a completion within the reporting period.</dd>
+<dt>Elapsed time</dt><dd>Wall-clock time from an implementation&#39;s first workflow start to its completion. It includes nights, weekends and waiting time, and is not effort.</dd>
+<dt>Token usage and cost</dt><dd>AI-DLC&#39;s own recorded token counts, and its cost estimates at list price. They are estimates, not a bill, and appear when a stage or workflow completes.</dd>
+</dl>
+<h3>Limitations of this report</h3>
+<ul><li>Only work merged to main is counted, and identity is the git author of the audit records.</li><li>Activity counts describe how AI-DLC was used. They do not measure individual capability, effort or productivity, and no productivity gain or loss is claimed.</li><li>Token usage for a period is the recorded change in cumulative snapshots, which appear when stages and workflows complete.</li><li>Ticket references, work types and AI-DLC flows need intent metadata, which these AI-DLC records don&#39;t provide.</li><li>Test, coverage and requirements-to-test evidence needs engineering evidence extraction, which these AI-DLC records don&#39;t provide. The engineering evidence section is therefore unavailable rather than zero.</li><li>Eligibility uses the current roster; people who joined or left during the period are not distinguished.</li><li>The reporting period starts before the first recorded activity (2026-01-01); no earlier data exists.</li><li>Some token and cost figures are partial (usage_missing, usage_pending); they are marked *.</li></ul>
+
+<p class="muted">Figures marked <sup class="partial">*</sup> are partial. "Unavailable" means the data isn't recorded; it never stands for zero. Records tested with AWS AI-DLC v2.10.0.</p>
+</section>
+<section id="register">
+<h2>Implementation register</h2>
+<p class="muted">Every implementation with AI-DLC activity in the reporting period, completed first. Ticket references, work types, engineering evidence are unavailable for these records, so they are not shown.</p>
+<table class="register">
+<thead><tr><th scope="col">Implementation</th><th scope="col">Status</th><th scope="col">Completed</th><th scope="col">Contributors</th><th scope="col">Elapsed</th><th scope="col">Stages</th><th scope="col">Est. cost</th></tr></thead>
+<tbody>
+<tr><td><span class="slug">260216-sample-audit-log</span><br><span class="muted id">default · 260216-sample-audit-log · unregistered</span></td><td>complete</td><td>2026-02-17</td><td>Dev B</td><td>23.5 h</td><td>1</td><td>$2.85</td></tr>
+<tr><td><span class="slug">260203-sample-export</span><br><span class="muted id">default · 260203-sample-export · unregistered</span></td><td>complete</td><td>2026-02-04</td><td>Dev A</td><td>31 h</td><td>2</td><td>$4.75</td></tr>
+<tr><td><span class="slug">sample-feature</span><br><span class="muted id">default · 0190-sample-1</span></td><td>complete</td><td>2026-01-01</td><td>Dev A</td><td>4 h</td><td>2</td><td>$6.60</td></tr>
+<tr><td><span class="slug">260102-sample-fix</span><br><span class="muted id">default · 260102-sample-fix · unregistered</span></td><td>in-flight</td><td><span class="muted">Not in period</span></td><td>Dev B</td><td><span class="na">Unavailable</span></td><td>1</td><td><span class="na">Unavailable</span></td></tr>
+</tbody>
+</table>
+</section>
+<footer>Generated by aidlc-usage-tracker from committed AWS AI-DLC audit records. The same figures are in engineering-impact-report.json and embedded below for machine use.</footer>
+</main>
+<script type="application/json" id="engineering-impact-data">{"impact_schema_version":1,"generated_at":"2026-12-26T16:02:58.485Z","project":{"name":"Sample project"},"source":{"repo":null,"ref":"main","commit":"890daa10accaa2d3c9a5845b47cb98cb8351635b","shallow":false},"aidlc_compatibility":{"records_tested":"2.10.0","format_checked":"2.11.1"},"period":{"from":"2026-01-01","to":"2026-02-28","days":59,"start":"2026-01-01T00:00:00.000Z","end":"2026-03-01T00:00:00.000Z"},"coverage":{"history_from":"2026-01-01T09:00:00.000Z","history_to":"2026-02-17T09:30:00.000Z","starts_before_history":true,"ends_after_history":true,"empty":false},"privacy":{"developer_names":"shown"},"adoption":{"eligibility_basis":"roster","eligible_developers":3,"adopted_as_of_cutoff":2,"adopted_pct":66.67,"active_in_period":2,"active_eligible_in_period":2,"active_not_eligible_in_period":0,"recent":{"from":"2026-01-30","to":"2026-02-28","days":30,"active_developers":2,"active_eligible":2,"active_pct":66.67},"monthly":[{"month":"2026-01","from":"2026-01-01","to":"2026-01-31","days_in_period":31,"active_developers":2,"active_eligible":2,"implementations_worked_on":2,"implementations_completed":1,"stages_completed":3,"usage":{"usage":{"input":520,"output":11500,"cacheRead":1550000,"cacheWrite":20500,"costUsd":6.6,"hasUnpriced":false},"partial":true,"flags":["usage_missing","usage_pending"]}},{"month":"2026-02","from":"2026-02-01","to":"2026-02-28","days_in_period":28,"active_developers":2,"active_eligible":2,"implementations_worked_on":2,"implementations_completed":2,"stages_completed":3,"usage":{"usage":{"input":620,"output":13300,"cacheRead":1850000,"cacheWrite":24000,"costUsd":7.6,"hasUnpriced":false},"partial":false,"flags":[]}}],"weekly":[{"week_start":"2025-12-29","days_in_period":4,"active_developers":2,"events":7,"sessions":1,"stages_completed":3},{"week_start":"2026-01-05","days_in_period":7,"active_developers":0,"events":0,"sessions":0,"stages_completed":0},{"week_start":"2026-01-12","days_in_period":7,"active_developers":0,"events":0,"sessions":0,"stages_completed":0},{"week_start":"2026-01-19","days_in_period":7,"active_developers":0,"events":0,"sessions":0,"stages_completed":0},{"week_start":"2026-01-26","days_in_period":7,"active_developers":0,"events":0,"sessions":0,"stages_completed":0},{"week_start":"2026-02-02","days_in_period":7,"active_developers":1,"events":5,"sessions":1,"stages_completed":2},{"week_start":"2026-02-09","days_in_period":7,"active_developers":0,"events":0,"sessions":0,"stages_completed":0},{"week_start":"2026-02-16","days_in_period":7,"active_developers":1,"events":4,"sessions":1,"stages_completed":1},{"week_start":"2026-02-23","days_in_period":6,"active_developers":0,"events":0,"sessions":0,"stages_completed":0}]},"delivery":{"implementations_worked_on":4,"registered":1,"unregistered":3,"started_in_period":4,"completed_in_period":3,"not_completed_in_period":1,"by_current_status":[{"status":"complete","implementations":3},{"status":"in-flight","implementations":1}],"workflows_started":4,"workflows_completed":3,"stages_completed":6,"stages":[{"stage":"code-generation","started":0,"completed":4},{"stage":"requirements-analysis","started":0,"completed":2}],"elapsed_hours_completed":{"implementations":3,"median":23.5,"total":58.5},"usage":{"usage":{"input":1140,"output":24800,"cacheRead":3400000,"cacheWrite":44500,"costUsd":14.2,"hasUnpriced":false},"partial":true,"flags":["usage_missing","usage_pending"]},"ambiguous_usage":{"usage":null,"partial":false,"flags":[]},"unattributed_usage":{"usage":null,"partial":false,"flags":[]},"tickets":{"available":false,"reason":"Ticket references, work types and AI-DLC flows need intent metadata, which these AI-DLC records don't provide.","referenced":null},"work_types":{"available":false,"reason":"Ticket references, work types and AI-DLC flows need intent metadata, which these AI-DLC records don't provide.","breakdown":null},"flows":{"available":false,"reason":"Ticket references, work types and AI-DLC flows need intent metadata, which these AI-DLC records don't provide.","breakdown":null}},"developers":[{"developer":"Dev A","eligible":true,"status":"active","active_days":3,"sessions":2,"implementations":2,"implementations_completed":2,"usage":{"usage":{"input":900,"output":20000,"cacheRead":2700000,"cacheWrite":35500,"costUsd":11.35,"hasUnpriced":false},"partial":false,"flags":[]}},{"developer":"Dev B","eligible":true,"status":"active","active_days":3,"sessions":1,"implementations":2,"implementations_completed":1,"usage":{"usage":{"input":240,"output":4800,"cacheRead":700000,"cacheWrite":9000,"costUsd":2.85,"hasUnpriced":false},"partial":true,"flags":["usage_missing","usage_pending"]}},{"developer":"Dev C","eligible":true,"status":"no_recorded_activity","active_days":0,"sessions":0,"implementations":0,"implementations_completed":0,"usage":{"usage":null,"partial":false,"flags":[]}}],"data_quality":{"ambiguous_events":0,"unattributed_events":0,"unregistered_implementations":3},"engineering_evidence":{"available":false,"reason":"Test, coverage and requirements-to-test evidence needs engineering evidence extraction, which these AI-DLC records don't provide.","tests_added_or_modified":null,"tests_executed":null,"coverage_pct":null,"requirements_traced":null},"register":[{"space":"default","intent_id":"260216-sample-audit-log","slug":"260216-sample-audit-log","registered":false,"ticket":null,"work_type":null,"flow":null,"status":"complete","started_before_period":false,"completed_in_period":true,"started_at":"2026-02-16T10:00:00.000Z","completed_at":"2026-02-17T09:30:00.000Z","elapsed_hours":23.5,"contributors":["Dev B"],"stages_completed":1,"usage":{"usage":{"input":240,"output":4800,"cacheRead":700000,"cacheWrite":9000,"costUsd":2.85,"hasUnpriced":false},"partial":false,"flags":[]},"evidence":null},{"space":"default","intent_id":"260203-sample-export","slug":"260203-sample-export","registered":false,"ticket":null,"work_type":null,"flow":null,"status":"complete","started_before_period":false,"completed_in_period":true,"started_at":"2026-02-03T09:00:00.000Z","completed_at":"2026-02-04T16:00:00.000Z","elapsed_hours":31,"contributors":["Dev A"],"stages_completed":2,"usage":{"usage":{"input":380,"output":8500,"cacheRead":1150000,"cacheWrite":15000,"costUsd":4.75,"hasUnpriced":false},"partial":false,"flags":[]},"evidence":null},{"space":"default","intent_id":"0190-sample-1","slug":"sample-feature","registered":true,"ticket":null,"work_type":null,"flow":null,"status":"complete","started_before_period":false,"completed_in_period":true,"started_at":"2026-01-01T09:00:00.000Z","completed_at":"2026-01-01T13:00:00.000Z","elapsed_hours":4,"contributors":["Dev A"],"stages_completed":2,"usage":{"usage":{"input":520,"output":11500,"cacheRead":1550000,"cacheWrite":20500,"costUsd":6.6,"hasUnpriced":false},"partial":false,"flags":[]},"evidence":null},{"space":"default","intent_id":"260102-sample-fix","slug":"260102-sample-fix","registered":false,"ticket":null,"work_type":null,"flow":null,"status":"in-flight","started_before_period":false,"completed_in_period":false,"started_at":"2026-01-02T09:00:00.000Z","completed_at":null,"elapsed_hours":null,"contributors":["Dev B"],"stages_completed":1,"usage":{"usage":null,"partial":true,"flags":["usage_missing","usage_pending"]},"evidence":null}],"definitions":[{"term":"Eligible developer","definition":"A member of the team roster (.aidlc-usage/team.json). The roster is the current team, not historical membership. Without a roster there is no denominator and percentages are unavailable."},{"term":"Adopted (as of cutoff)","definition":"An eligible developer with any AI-DLC activity recorded on main up to the last day of the reporting period."},{"term":"Active","definition":"A developer with any AI-DLC audit event recorded in the window, attributed to them through git history."},{"term":"Recent participation","definition":"Active developers in the last 30 days of the reporting period (or the whole period when it is shorter)."},{"term":"Implementation (intent)","definition":"One AI-DLC intent: a unit of work with its own audit trail. An intent is not a ticket; one ticket can span several intents or none."},{"term":"Completed","definition":"An implementation whose AI-DLC workflow recorded a completion within the reporting period."},{"term":"Elapsed time","definition":"Wall-clock time from an implementation's first workflow start to its completion. It includes nights, weekends and waiting time, and is not effort."},{"term":"Token usage and cost","definition":"AI-DLC's own recorded token counts, and its cost estimates at list price. They are estimates, not a bill, and appear when a stage or workflow completes."}],"limitations":["Only work merged to main is counted, and identity is the git author of the audit records.","Activity counts describe how AI-DLC was used. They do not measure individual capability, effort or productivity, and no productivity gain or loss is claimed.","Token usage for a period is the recorded change in cumulative snapshots, which appear when stages and workflows complete.","Ticket references, work types and AI-DLC flows need intent metadata, which these AI-DLC records don't provide.","Test, coverage and requirements-to-test evidence needs engineering evidence extraction, which these AI-DLC records don't provide. The engineering evidence section is therefore unavailable rather than zero.","Eligibility uses the current roster; people who joined or left during the period are not distinguished.","The reporting period starts before the first recorded activity (2026-01-01); no earlier data exists.","Some token and cost figures are partial (usage_missing, usage_pending); they are marked *."],"warnings":[]}</script>
+</body>
+</html>
