@@ -15,15 +15,16 @@
  */
 import { spawnSync } from "node:child_process";
 import {
-  chmodSync,
   closeSync,
   existsSync,
+  fstatSync,
   mkdtempSync,
   openSync,
-  readSync,
+  readFileSync,
   renameSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -139,16 +140,19 @@ export function exportPdf(htmlFile: string, outDir: string, pdfName: string, opt
       }
       throw new PdfExportError(`The browser failed to start: ${result.error.message}`);
     }
-    if (result.status !== 0 || !isFile(tmpPdf)) {
+    const output = result.status === 0 ? readOutput(tmpPdf) : "missing";
+    if (output === "missing") {
       const detail = lastLines(result.stderr?.toString("utf8") ?? "");
       throw new PdfExportError(
         `The browser exited with ${result.signal ?? `status ${result.status}`} without writing a PDF.${detail ? ` Browser output: ${detail}` : ""}`,
       );
     }
-    if (!looksLikePdf(tmpPdf)) throw new PdfExportError("The browser wrote a file that is not a valid PDF.");
-    // Owner-only like the other reports; rename replaces a pre-planted symlink rather than following it.
-    chmodSync(tmpPdf, 0o600);
-    renameSync(tmpPdf, target);
+    if (output === "invalid") throw new PdfExportError("The browser wrote a file that is not a valid PDF.");
+    // Write exactly the bytes that were checked to a new owner-only file (like the other reports),
+    // then rename it: the rename replaces a pre-planted symlink at the target rather than following it.
+    const checked = join(work, "checked.pdf");
+    writeFileSync(checked, output, { flag: "wx", mode: 0o600 });
+    renameSync(checked, target);
     return target;
   } finally {
     rmSync(work, { recursive: true, force: true });
@@ -157,19 +161,35 @@ export function exportPdf(htmlFile: string, outDir: string, pdfName: string, opt
 
 /** Checks the PDF header and trailer: a truncated or empty file fails. */
 export function looksLikePdf(file: string): boolean {
-  const size = statSync(file).size;
-  if (size < 64) return false;
-  const fd = openSync(file, "r");
+  return isPdf(readFileSync(file));
+}
+
+/**
+ * Reads and validates the browser's output through one open descriptor, so the file can't be
+ * swapped between checking and use. Returns the validated bytes.
+ */
+function readOutput(file: string): Buffer | "missing" | "invalid" {
+  let fd: number;
   try {
-    const head = Buffer.alloc(5);
-    readSync(fd, head, 0, 5, 0);
-    const tailLength = Math.min(1024, size);
-    const tail = Buffer.alloc(tailLength);
-    readSync(fd, tail, 0, tailLength, size - tailLength);
-    return head.toString("latin1") === "%PDF-" && tail.toString("latin1").includes("%%EOF");
+    fd = openSync(file, "r");
+  } catch {
+    return "missing";
+  }
+  try {
+    if (!fstatSync(fd).isFile()) return "missing";
+    const bytes = readFileSync(fd);
+    return isPdf(bytes) ? bytes : "invalid";
   } finally {
     closeSync(fd);
   }
+}
+
+function isPdf(bytes: Buffer): boolean {
+  if (bytes.length < 64) return false;
+  return (
+    bytes.subarray(0, 5).toString("latin1") === "%PDF-" &&
+    bytes.subarray(Math.max(0, bytes.length - 1024)).toString("latin1").includes("%%EOF")
+  );
 }
 
 function isFile(path: string): boolean {
