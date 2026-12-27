@@ -12,6 +12,8 @@
  */
 import { generatePeriodReport, type PeriodOptions } from "./analytics.ts";
 import type {
+  HistoryEvent,
+  ImpactAvailability,
   ImpactDeveloper,
   ImpactMonth,
   ImpactRegisterEntry,
@@ -44,9 +46,11 @@ export interface ImpactOptions extends PeriodOptions {
 
 const DAY_MS = 86_400_000;
 const METADATA_REASON =
-  "Ticket references, work types and AI-DLC flows need intent metadata, which these AI-DLC records don't provide.";
+  "Ticket references, work types and AI-DLC flows come from intent metadata, which this version of the tracker does not yet extract.";
 const EVIDENCE_REASON =
-  "Test, coverage and requirements-to-test evidence needs engineering evidence extraction, which these AI-DLC records don't provide.";
+  "Test, coverage and requirements-to-test evidence comes from engineering evidence extraction, which this version of the tracker does not yet perform.";
+const METADATA_FIELDS = ["ticket", "work_type", "flow"] as const;
+type MetadataField = (typeof METADATA_FIELDS)[number];
 
 /** Builds the engineering impact payload for one reporting period. */
 export function buildImpactReport(
@@ -62,7 +66,7 @@ export function buildImpactReport(
   const rosterConfigured = period.roster_configured;
 
   // Adoption ----------------------------------------------------------------------------
-  const eligible = (d: PeriodDeveloper) => (rosterConfigured ? d.on_roster : false);
+  const eligible = (d: PeriodDeveloper) => (rosterConfigured ? d.on_roster : null);
   const pool = rosterConfigured ? period.developers.filter(eligible) : period.developers;
   const adopted = pool.filter((d) => d.status !== "no_recorded_activity").length;
   const eligibleCount = rosterConfigured ? pool.length : null;
@@ -110,26 +114,41 @@ export function buildImpactReport(
   );
 
   // Delivery and register ----------------------------------------------------------------
-  const intents = new Map<string, IntentReport>(input.intents.map((i) => [`${i.space}\u0000${i.dir_name}`, i]));
+  const key = (space: string, dir: string | null) => `${space}\u0000${dir}`;
+  const intents = new Map<string, IntentReport>(input.intents.map((i) => [key(i.space, i.dir_name), i]));
+  // A metadata field is available once extraction has set it (even to null) on any intent.
+  const hasField = (f: MetadataField) => input.intents.some((i) => i[f] !== undefined);
+  const available: Record<MetadataField, boolean> = {
+    ticket: hasField("ticket"),
+    work_type: hasField("work_type"),
+    flow: hasField("flow"),
+  };
+  const { end } = period.period;
+  const lifecycle = lifecycleByIntent(input.history.events, end, key);
   const register: ImpactRegisterEntry[] = period.implementations.map((impl) => {
-    const meta = intents.get(`${impl.space}\u0000${impl.dir_name}`);
-    const completedAt = meta?.completed_at ?? null;
-    // Only a completion that happened by the end of the period counts towards elapsed time.
-    const completedByCutoff = completedAt !== null && completedAt < period.period.end;
+    const meta = intents.get(key(impl.space, impl.dir_name));
+    const life = lifecycle.get(key(impl.space, impl.dir_name));
+    // Start, completion and status as of the end of the period: later records never leak in.
+    const startedAt = life?.startedAt ?? null;
+    const completedAt = life?.completedAt ?? null;
+    const status = life?.recordedAfter ? life.status : impl.current_status;
     return {
       space: impl.space,
       intent_id: impl.intent_id,
       slug: impl.slug,
       registered: impl.registered,
-      ticket: null,
-      work_type: null,
-      flow: null,
-      status: impl.current_status,
+      ticket: meta?.ticket ?? null,
+      work_type: meta?.work_type ?? null,
+      flow: meta?.flow ?? null,
+      status,
       started_before_period: impl.started_before_period,
       completed_in_period: impl.completed_in_period,
-      started_at: meta?.started_at ?? null,
-      completed_at: completedByCutoff ? completedAt : null,
-      elapsed_hours: completedByCutoff ? (meta?.elapsed_hours ?? null) : null,
+      started_at: startedAt,
+      completed_at: completedAt,
+      elapsed_hours:
+        startedAt && completedAt && completedAt >= startedAt
+          ? round((Date.parse(completedAt) - Date.parse(startedAt)) / 3_600_000, 2)
+          : null,
       contributors: impl.contributors.map(name).sort(),
       stages_completed: impl.milestones.stages_completed,
       usage: impl.usage,
@@ -185,7 +204,7 @@ export function buildImpactReport(
       started_in_period: register.filter((r) => !r.started_before_period).length,
       completed_in_period: p.implementations_completed,
       not_completed_in_period: p.implementations_worked_on - p.implementations_completed,
-      by_current_status: [...statusCounts]
+      by_status: [...statusCounts]
         .sort(([a], [b]) => compare(a, b))
         .map(([status, implementations]) => ({ status, implementations })),
       workflows_started: p.milestones.workflows_started,
@@ -205,9 +224,22 @@ export function buildImpactReport(
       usage: p.usage,
       ambiguous_usage: p.ambiguous_usage,
       unattributed_usage: p.unattributed_usage,
-      tickets: { available: false, reason: METADATA_REASON, referenced: null },
-      work_types: { available: false, reason: METADATA_REASON, breakdown: null },
-      flows: { available: false, reason: METADATA_REASON, breakdown: null },
+      tickets: available.ticket
+        ? {
+            ...AVAILABLE,
+            referenced: new Set(register.flatMap((r) => r.ticket ?? [])).size,
+            without_ticket: register.filter((r) => r.ticket === null).length,
+          }
+        : { ...unavailable(METADATA_REASON), referenced: null, without_ticket: null },
+      work_types: available.work_type
+        ? {
+            ...AVAILABLE,
+            breakdown: breakdown(register, "work_type").map(([work_type, n]) => ({ work_type, implementations: n })),
+          }
+        : { ...unavailable(METADATA_REASON), breakdown: null },
+      flows: available.flow
+        ? { ...AVAILABLE, breakdown: breakdown(register, "flow").map(([flow, n]) => ({ flow, implementations: n })) }
+        : { ...unavailable(METADATA_REASON), breakdown: null },
     },
     developers,
     data_quality: p.data_quality,
@@ -221,7 +253,7 @@ export function buildImpactReport(
     },
     register,
     definitions: DEFINITIONS,
-    limitations: limitations(period, rosterConfigured),
+    limitations: limitations(period, rosterConfigured, METADATA_FIELDS.every((f) => available[f])),
     warnings: period.warnings,
   };
 }
@@ -267,12 +299,16 @@ const DEFINITIONS: ImpactReport["definitions"] = [
   },
 ];
 
-function limitations(period: ReturnType<typeof generatePeriodReport>, rosterConfigured: boolean): string[] {
+function limitations(
+  period: ReturnType<typeof generatePeriodReport>,
+  rosterConfigured: boolean,
+  metadataAvailable: boolean,
+): string[] {
   const out = [
     "Only work merged to main is counted, and identity is the git author of the audit records.",
     "Activity counts describe how AI-DLC was used. They do not measure individual capability, effort or productivity, and no productivity gain or loss is claimed.",
     "Token usage for a period is the recorded change in cumulative snapshots, which appear when stages and workflows complete.",
-    METADATA_REASON,
+    ...(metadataAvailable ? [] : [METADATA_REASON]),
     `${EVIDENCE_REASON} The engineering evidence section is therefore unavailable rather than zero.`,
   ];
   if (!rosterConfigured) {
@@ -297,6 +333,74 @@ function limitations(period: ReturnType<typeof generatePeriodReport>, rosterConf
   }
   return out;
 }
+
+const AVAILABLE: ImpactAvailability = { available: true, reason: null };
+const unavailable = (reason: string): ImpactAvailability => ({ available: false, reason });
+
+/** Implementations per recorded value of a metadata field; unrecorded values are left out. */
+function breakdown(register: ImpactRegisterEntry[], field: "work_type" | "flow"): [string, number][] {
+  const counts = new Map<string, number>();
+  for (const r of register) {
+    const value = r[field];
+    if (value !== null) counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  return [...counts].sort(([a], [b]) => compare(a, b));
+}
+
+interface Lifecycle {
+  startedAt: string | null;
+  completedAt: string | null;
+  /** As the main report derives it, but from events before the cutoff: `complete`, `parked` or `in-flight`. */
+  status: string;
+  /** Whether anything was recorded for the implementation at or after the cutoff. */
+  recordedAfter: boolean;
+}
+
+/** Each implementation's workflow lifecycle up to `end` (exclusive), from the history events. */
+function lifecycleByIntent(
+  events: HistoryEvent[],
+  end: string,
+  key: (space: string, dir: string | null) => string,
+): Map<string, Lifecycle> {
+  const out = new Map<string, Lifecycle & { lastAt: string | null; last: string | null }>();
+  for (const e of events) {
+    if (e.intent_dir === null) continue;
+    const k = key(e.space, e.intent_dir);
+    const l = out.get(k) ?? {
+      startedAt: null,
+      completedAt: null,
+      status: "in-flight",
+      recordedAfter: false,
+      lastAt: null,
+      last: null,
+    };
+    out.set(k, l);
+    if (e.at >= end) {
+      l.recordedAfter = true;
+      continue;
+    }
+    if (e.event === "WORKFLOW_STARTED" && (l.startedAt === null || e.at < l.startedAt)) l.startedAt = e.at;
+    if (e.event === "WORKFLOW_COMPLETED" && (l.completedAt === null || e.at > l.completedAt)) l.completedAt = e.at;
+    if (LIFECYCLE.has(e.event) && (l.lastAt === null || e.at >= l.lastAt)) {
+      l.lastAt = e.at;
+      l.last = e.event;
+    }
+  }
+  for (const l of out.values()) {
+    l.status = l.completedAt ? "complete" : l.last === "WORKFLOW_PARKED" ? "parked" : "in-flight";
+  }
+  return out;
+}
+
+/** Events that move an implementation's workflow on; the same set `report.ts` uses for `parked`. */
+const LIFECYCLE = new Set([
+  "WORKFLOW_STARTED",
+  "WORKFLOW_PARKED",
+  "WORKFLOW_UNPARKED",
+  "WORKFLOW_COMPLETED",
+  "STAGE_STARTED",
+  "STAGE_COMPLETED",
+]);
 
 /** Calendar months overlapping `[from, to]`, each clipped to the period. */
 function monthsOf(from: string, to: string): [string, string][] {

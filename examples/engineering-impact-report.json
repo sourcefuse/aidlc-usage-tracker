@@ -7,7 +7,7 @@
   "source": {
     "repo": null,
     "ref": "main",
-    "commit": "890daa10accaa2d3c9a5845b47cb98cb8351635b",
+    "commit": "c240c4685a2ab3c9d5e025af10faa517a4d7e710",
     "shallow": false
   },
   "aidlc_compatibility": {
@@ -180,7 +180,7 @@
     "started_in_period": 4,
     "completed_in_period": 3,
     "not_completed_in_period": 1,
-    "by_current_status": [
+    "by_status": [
       {
         "status": "complete",
         "implementations": 3
@@ -237,17 +237,18 @@
     },
     "tickets": {
       "available": false,
-      "reason": "Ticket references, work types and AI-DLC flows need intent metadata, which these AI-DLC records don't provide.",
-      "referenced": null
+      "reason": "Ticket references, work types and AI-DLC flows come from intent metadata, which this version of the tracker does not yet extract.",
+      "referenced": null,
+      "without_ticket": null
     },
     "work_types": {
       "available": false,
-      "reason": "Ticket references, work types and AI-DLC flows need intent metadata, which these AI-DLC records don't provide.",
+      "reason": "Ticket references, work types and AI-DLC flows come from intent metadata, which this version of the tracker does not yet extract.",
       "breakdown": null
     },
     "flows": {
       "available": false,
-      "reason": "Ticket references, work types and AI-DLC flows need intent metadata, which these AI-DLC records don't provide.",
+      "reason": "Ticket references, work types and AI-DLC flows come from intent metadata, which this version of the tracker does not yet extract.",
       "breakdown": null
     }
   },
@@ -319,7 +320,7 @@
   },
   "engineering_evidence": {
     "available": false,
-    "reason": "Test, coverage and requirements-to-test evidence needs engineering evidence extraction, which these AI-DLC records don't provide.",
+    "reason": "Test, coverage and requirements-to-test evidence comes from engineering evidence extraction, which this version of the tracker does not yet perform.",
     "tests_added_or_modified": null,
     "tests_executed": null,
     "coverage_pct": null,
@@ -489,8 +490,8 @@
     "Only work merged to main is counted, and identity is the git author of the audit records.",
     "Activity counts describe how AI-DLC was used. They do not measure individual capability, effort or productivity, and no productivity gain or loss is claimed.",
     "Token usage for a period is the recorded change in cumulative snapshots, which appear when stages and workflows complete.",
-    "Ticket references, work types and AI-DLC flows need intent metadata, which these AI-DLC records don't provide.",
-    "Test, coverage and requirements-to-test evidence needs engineering evidence extraction, which these AI-DLC records don't provide. The engineering evidence section is therefore unavailable rather than zero.",
+    "Ticket references, work types and AI-DLC flows come from intent metadata, which this version of the tracker does not yet extract.",
+    "Test, coverage and requirements-to-test evidence comes from engineering evidence extraction, which this version of the tracker does not yet perform. The engineering evidence section is therefore unavailable rather than zero.",
     "Eligibility uses the current roster; people who joined or left during the period are not distinguished.",
     "The reporting period starts before the first recorded activity (2026-01-01); no earlier data exists.",
     "Some token and cost figures are partial (usage_missing, usage_pending); they are marked *."

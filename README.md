@@ -399,7 +399,8 @@ generated from the synthetic repository is in [`examples/engineering-impact-repo
 3. **Adoption and trends:** the eligible denominator, monthly and weekly charts of active developers and
    completed implementations, and a monthly table.
 4. **Delivery and engineering activity:** registered and unregistered intents, started, completed and not
-   completed in the period, status, AI-DLC stages, median elapsed time to completion, tokens and cost.
+   completed in the period, status at the end of the period, AI-DLC stages, median elapsed time to
+   completion, tokens and cost.
 5. **Developer participation:** each eligible developer (and anyone else active), with their own audit
    records' cost. Shared and unattributed usage is shown separately, never split across people.
 6. **Developer-side shift-left engineering impact:** tests, coverage and requirements-to-test evidence.
@@ -407,13 +408,27 @@ generated from the synthetic repository is in [`examples/engineering-impact-repo
 8. **Implementation register** (last): every implementation active in the period, completed first.
 
 **Missing data is labelled "Unavailable", never 0.** Today that applies to ticket references, work types
-and AI-DLC flows (they need intent metadata) and to engineering evidence (it needs evidence extraction).
-Those sections fill in when that data exists; until then the register leaves out their columns and says
-so. The report makes **no productivity, QA or delivery-speed claims**: elapsed time is wall-clock time,
+and AI-DLC flows, and to engineering evidence: the tracker does not yet extract intent metadata (#21) or
+engineering evidence (#22). Those sections fill in when that data exists; until then the register leaves
+out their columns and says so. Intent metadata is read from optional `ticket`, `work_type` and `flow`
+fields on `usage-report.json` intents: a field that is absent everywhere is unavailable, while `null` on
+one intent means it has none (shown as "None" or "Not recorded"). The report makes **no productivity, QA or delivery-speed claims**: elapsed time is wall-clock time,
 not effort, and activity counts are not a measure of individual capability.
 
 Eligibility uses the **current roster**. Without one, there is no denominator and percentages are
-unavailable. People not on the roster are not counted in adoption, but their usage stays in the project totals.
+unavailable (and each developer's `eligible` is `null` in the JSON). People not on the roster are not
+counted in adoption, but their usage stays in the project totals.
+
+**Everything is as of the cutoff.** With an `--until` in the past, records made after it never leak in:
+an implementation's start, completion, elapsed time and status come from its workflow events up to the
+end of the period. When nothing was recorded for it after the cutoff, its status is the intent
+registry's.
+
+**The period is whole UTC days.** The impact report covers whole days, while `usage-report.json` and the
+CSVs keep their rolling `--since`/`--until` timestamps. With the default `--since 30d`, the CSVs cover the
+last 30 × 24 hours and the impact report covers today and the 29 days before it, so their per-period
+counts can differ slightly. The impact report always matches the [period analytics](#period-analytics)
+for its days.
 
 ### One set of numbers
 
@@ -421,7 +436,9 @@ unavailable. People not on the roster are not counted in adoption, but their usa
 identity the HTML shows. The same payload is embedded in the HTML as
 `<script type="application/json" id="engineering-impact-data">`. It is built by `src/impact.ts` from the
 [period analytics](#period-analytics) and imports nothing from Node.js, so a dashboard can reuse it
-rather than recompute KPIs. Its version is `impact_schema_version`; changes will be additive.
+rather than recompute KPIs. Its version is `impact_schema_version`; changes will be additive, except
+`engineering_evidence`, which is provisional until evidence extraction (#22) exists and may change shape
+then, with a version bump.
 
 ### Safety and privacy
 

@@ -189,6 +189,13 @@ describe("engineering impact payload", () => {
     assert.equal(searchFix?.completed_in_period, false);
     assert.equal(searchFix?.completed_at, null);
     assert.equal(searchFix?.elapsed_hours, null);
+    // The registry now says complete, but at the cutoff it had only started.
+    assert.equal(searchFix?.status, "in-flight");
+    assert.equal(searchFix?.started_at, "2026-02-02T09:00:00.000Z");
+    assert.deepEqual(
+      jan.delivery.by_status.find((s) => s.status === "in-flight"),
+      { status: "in-flight", implementations: 1 },
+    );
     // Bob had started by the cutoff, so he counts as adopted; nobody from March does.
     assert.equal(jan.adoption.adopted_as_of_cutoff, 2);
     assert.equal(jan.adoption.active_not_eligible_in_period, 0);
@@ -201,6 +208,10 @@ describe("engineering impact payload", () => {
     assert.equal(open.adoption.adopted_pct, null);
     assert.equal(open.adoption.recent.active_pct, null);
     assert.ok(open.limitations.some((l) => /No team roster/.test(l)));
+    // Eligibility is unknown, not "no".
+    assert.ok(open.developers.length > 0);
+    assert.ok(open.developers.every((d) => d.eligible === null));
+    assert.ok(!/<td[^>]*>No<\/td>/.test(renderImpactHtml(open)));
   });
 
   it("handles a sparse period with no activity at all", () => {
@@ -228,6 +239,92 @@ describe("engineering impact payload", () => {
     assert.ok(hidden.developers.every((d) => /^Developer \d+$/.test(d.developer)));
     assert.ok(hidden.register.flatMap((i) => i.contributors).every((c) => /^Developer \d+$/.test(c)));
     assert.equal(hidden.privacy.developer_names, "hidden");
+  });
+});
+
+describe("engineering impact as of a historical cutoff", () => {
+  // i1 completes in January, is restarted in March and completes again.
+  const repo = new TestRepo()
+    .write(
+      "aidlc/spaces/default/intents/intents.json",
+      registry([{ uuid: "u-1", slug: "rework", dirName: "i1", status: "complete" }]),
+    )
+    .write(
+      intentAudit("i1", "a.md"),
+      shard(
+        started("2026-01-05T09:00:00Z"),
+        workflowDone("2026-01-06T21:00:00Z", usage(1, 1, 1, 1, "0.10")),
+        started("2026-03-01T09:00:00Z"),
+        workflowDone("2026-03-05T09:00:00Z", usage(2, 2, 2, 2, "0.20")),
+      ),
+    )
+    .commit(DEV_A, "feat: rework");
+  const r = build(repo);
+
+  it("uses the completion inside the period, not a later one", () => {
+    const jan = impact(r, { from: "2026-01-01", to: "2026-01-31" });
+    const entry = jan.register[0];
+    assert.equal(entry.completed_in_period, true);
+    assert.equal(entry.completed_at, "2026-01-06T21:00:00.000Z");
+    assert.equal(entry.elapsed_hours, 36);
+    assert.equal(entry.status, "complete");
+    assert.deepEqual(jan.delivery.elapsed_hours_completed, { implementations: 1, median: 36, total: 36 });
+  });
+
+  it("matches the main report when the cutoff is after the last record", () => {
+    const all = impact(r, { from: "2026-01-01", to: "2026-03-31" });
+    const intent = r.intents[0];
+    assert.equal(all.register[0].completed_at, intent.completed_at);
+    assert.equal(all.register[0].elapsed_hours, intent.elapsed_hours);
+    assert.equal(all.register[0].status, intent.status);
+  });
+});
+
+describe("engineering impact with intent metadata", () => {
+  const evil = `<img src=x onerror="alert(1)">`;
+  const withMetadata = (fields: (i: number) => Partial<Report["intents"][number]>): Report => {
+    const r = build(team(), ROSTER);
+    r.intents = r.intents.map((intent, i) => ({ ...intent, ...fields(i) }));
+    return r;
+  };
+  const range = { from: "2026-01-01", to: "2026-03-31" };
+
+  it("reports tickets, work types and flows when metadata provides them", () => {
+    const tickets = ["ACME-1", "ACME-1", null, evil];
+    const r = withMetadata((i) => ({
+      ticket: tickets[i] ?? null,
+      work_type: i % 2 ? "bugfix" : "feature",
+      flow: i === 0 ? null : "standard",
+    }));
+    const out = impact(r, range);
+    assert.equal(out.delivery.tickets.available, true);
+    assert.equal(out.delivery.tickets.reason, null);
+    assert.equal(out.delivery.tickets.referenced, new Set(out.register.flatMap((e) => e.ticket ?? [])).size);
+    assert.equal(out.delivery.tickets.without_ticket, out.register.filter((e) => e.ticket === null).length);
+    const types = out.delivery.work_types.breakdown ?? [];
+    assert.equal(types.reduce((a, t) => a + t.implementations, 0), out.register.length);
+    // An intent with metadata but no flow is not counted in the breakdown.
+    const flows = out.delivery.flows.breakdown ?? [];
+    assert.equal(flows.reduce((a, f) => a + f.implementations, 0), out.register.filter((e) => e.flow !== null).length);
+    assert.ok(!out.limitations.some((l) => /intent metadata/.test(l)));
+
+    const html = renderImpactHtml(out);
+    assert.match(html, /<th[^>]*>Ticket<\/th>/);
+    assert.match(html, /<th[^>]*>Flow<\/th>/);
+    assert.match(html, /Distinct ticket references/);
+    assert.ok(!html.includes(evil), "ticket text is escaped");
+    assert.match(html, />None</);
+  });
+
+  it("keeps fields that metadata doesn't provide unavailable", () => {
+    const out = impact(withMetadata(() => ({ ticket: null })), range);
+    assert.equal(out.delivery.tickets.available, true);
+    assert.equal(out.delivery.tickets.referenced, 0);
+    assert.equal(out.delivery.work_types.available, false);
+    assert.equal(out.delivery.work_types.breakdown, null);
+    assert.equal(out.delivery.flows.available, false);
+    assert.ok(out.limitations.some((l) => /intent metadata/.test(l)));
+    assert.match(renderImpactHtml(out), /Unavailable\.<\/strong> Ticket references, work types and AI-DLC flows/);
   });
 });
 
@@ -270,8 +367,14 @@ describe("engineering impact HTML", () => {
 
   it("labels missing data unavailable instead of zero", () => {
     assert.match(html, /Unavailable\.<\/strong> Test, coverage/);
-    assert.match(html, /Ticket references, work types and AI-DLC flows need intent metadata/);
-    assert.match(html, /Ticket references, work types, engineering evidence are unavailable/);
+    assert.match(html, /Ticket references, work types and AI-DLC flows come from intent metadata/);
+    assert.match(html, /Ticket references, work types, AI-DLC flows, engineering evidence are not yet extracted/);
+  });
+
+  it("says the tracker doesn't extract the data yet, not that the records lack it", () => {
+    const text = [...out.limitations, out.delivery.tickets.reason, out.engineering_evidence.reason].join(" ");
+    assert.match(text, /does not yet (extract|perform)/);
+    assert.ok(!/don't provide|isn't recorded/.test(text + html));
   });
 
   it("keeps the print layout rules: repeated headers, unbroken rows and the register on new pages", () => {

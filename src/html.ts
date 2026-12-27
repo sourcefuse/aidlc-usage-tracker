@@ -49,6 +49,7 @@ const DEC = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 const USD = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const NA = '<span class="na">Unavailable</span>';
+const NOT_RECORDED = '<span class="muted">Not recorded</span>';
 const int = (n: number) => INT.format(n);
 const pct = (n: number | null) => (n === null ? NA : `${DEC.format(n)}%`);
 const day = (iso: string | null) => (iso ? escapeHtml(iso.slice(0, 10)) : NA);
@@ -309,10 +310,10 @@ ${table(
   ],
   "compact",
 )}
-<h3>Status when the report was generated</h3>
+<h3>Status at the end of the period</h3>
 ${table(
   ["Status", "Implementations"],
-  d.by_current_status.map((s) => [escapeHtml(s.status), int(s.implementations)]),
+  d.by_status.map((s) => [escapeHtml(s.status), int(s.implementations)]),
   "compact",
 )}
 <h3>AI-DLC stages in the period</h3>
@@ -322,15 +323,53 @@ ${table(
   "compact",
 )}
 <h3>Tickets, work types and flows</h3>
-${d.tickets.available ? "" : unavailable(d.tickets.reason ?? "")}
+${metadata(d)}
 </section>`;
+}
+
+/** Ticket, work type and flow figures, each shown once intent metadata provides it. */
+function metadata(d: ImpactReport["delivery"]): string {
+  const parts: string[] = [];
+  if (d.tickets.available) {
+    parts.push(
+      table(
+        ["Measure", "Value"],
+        [
+          ["Distinct ticket references", num(d.tickets.referenced)],
+          ["Implementations without a ticket", num(d.tickets.without_ticket)],
+        ],
+        "compact",
+      ),
+    );
+  }
+  if (d.work_types.available && d.work_types.breakdown) {
+    parts.push(
+      table(
+        ["Work type", "Implementations"],
+        d.work_types.breakdown.map((w) => [escapeHtml(w.work_type), int(w.implementations)]),
+        "compact",
+      ),
+    );
+  }
+  if (d.flows.available && d.flows.breakdown) {
+    parts.push(
+      table(
+        ["AI-DLC flow", "Implementations"],
+        d.flows.breakdown.map((f) => [escapeHtml(f.flow), int(f.implementations)]),
+        "compact",
+      ),
+    );
+  }
+  const missing = [d.tickets, d.work_types, d.flows].find((m) => !m.available);
+  if (missing) parts.push(unavailable(missing.reason ?? ""));
+  return parts.join("\n");
 }
 
 function developers(r: ImpactReport): string {
   const d = r.delivery;
   const rows = r.developers.map((dev) => [
     escapeHtml(dev.developer),
-    dev.eligible ? "Yes" : r.adoption.eligibility_basis === "roster" ? "No" : NA,
+    dev.eligible === null ? NA : dev.eligible ? "Yes" : "No",
     escapeHtml(dev.status.replace(/_/g, " ")),
     int(dev.active_days),
     int(dev.sessions),
@@ -395,7 +434,7 @@ ${r.definitions.map((d) => `<dt>${escapeHtml(d.term)}</dt><dd>${escapeHtml(d.def
 <h3>Limitations of this report</h3>
 <ul>${r.limitations.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>
 ${r.warnings.length ? `<h3>Warnings</h3><ul>${r.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul>` : ""}
-<p class="muted">Figures marked <sup class="partial">*</sup> are partial. "Unavailable" means the data isn't recorded; it never stands for zero. Records tested with AWS AI-DLC v${escapeHtml(r.aidlc_compatibility.records_tested)}.</p>
+<p class="muted">Figures marked <sup class="partial">*</sup> are partial. "Unavailable" means this report has no source for the figure; it never stands for zero. Records tested with AWS AI-DLC v${escapeHtml(r.aidlc_compatibility.records_tested)}.</p>
 </section>`;
 }
 
@@ -404,11 +443,13 @@ function register(r: ImpactReport): string {
   // one note says they are unavailable instead of a column of "Unavailable" on every row.
   const ticket = r.delivery.tickets.available;
   const workType = r.delivery.work_types.available;
+  const flow = r.delivery.flows.available;
   const evidence = r.engineering_evidence.available;
   const head = [
     "Implementation",
     ...(ticket ? ["Ticket"] : []),
     ...(workType ? ["Work type"] : []),
+    ...(flow ? ["Flow"] : []),
     "Status",
     "Completed",
     "Contributors",
@@ -420,19 +461,22 @@ function register(r: ImpactReport): string {
   const missing = [
     ticket ? null : "ticket references",
     workType ? null : "work types",
+    flow ? null : "AI-DLC flows",
     evidence ? null : "engineering evidence",
   ].filter(Boolean);
   return `<section id="register">
 <h2>Implementation register</h2>
 <p class="muted">Every implementation with AI-DLC activity in the reporting period, completed first.${
-    missing.length ? ` ${capitalise(missing.join(", "))} are unavailable for these records, so they are not shown.` : ""
+    missing.length ? ` ${capitalise(missing.join(", "))} are not yet extracted by this tracker, so they are not shown.` : ""
   }</p>
 ${table(
   head,
   r.register.map((i) => [
     `<span class="slug">${escapeHtml(i.slug)}</span><br><span class="muted id">${escapeHtml(i.space)} · ${escapeHtml(i.intent_id)}${i.registered ? "" : " · unregistered"}</span>`,
-    ...(ticket ? [i.ticket ? escapeHtml(i.ticket) : NA] : []),
-    ...(workType ? [i.work_type ? escapeHtml(i.work_type) : NA] : []),
+    // Metadata exists for these columns, so an empty cell means "none", not "unavailable".
+    ...(ticket ? [i.ticket ? escapeHtml(i.ticket) : '<span class="muted">None</span>'] : []),
+    ...(workType ? [i.work_type ? escapeHtml(i.work_type) : NOT_RECORDED] : []),
+    ...(flow ? [i.flow ? escapeHtml(i.flow) : NOT_RECORDED] : []),
     escapeHtml(i.status),
     i.completed_in_period ? day(i.completed_at) : '<span class="muted">Not in period</span>',
     i.contributors.length ? i.contributors.map(escapeHtml).join(", ") : '<span class="muted">Unattributed</span>',

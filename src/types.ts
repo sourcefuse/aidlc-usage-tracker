@@ -70,6 +70,13 @@ export interface IntentReport {
   unstaged_tokens: number | null;
   flags: string[];
   by_developer: { developer: string; attribution: Attribution; usage: Usage | null }[];
+  /**
+   * Intent metadata (#21). Absent (`undefined`) until metadata extraction exists; `null` when it ran
+   * and the intent has no value. The impact report treats absent as unavailable, never as none.
+   */
+  ticket?: string | null;
+  work_type?: string | null;
+  flow?: string | null;
 }
 
 export interface DeveloperReport {
@@ -393,7 +400,8 @@ export interface ImpactMonth {
 /** A developer as the impact report shows them: by name only, never by email or id. */
 export interface ImpactDeveloper {
   developer: string;
-  eligible: boolean;
+  /** On the roster; null without a roster, when eligibility is unknown. */
+  eligible: boolean | null;
   status: PeriodDeveloperStatus;
   active_days: number;
   sessions: number;
@@ -408,19 +416,26 @@ export interface ImpactRegisterEntry {
   intent_id: string;
   slug: string;
   registered: boolean;
-  /** Ticket reference; null until intent metadata provides one. An intent is not a ticket. */
+  /**
+   * Ticket reference from intent metadata; null when there is none or metadata is unavailable.
+   * An intent is not a ticket.
+   */
   ticket: string | null;
-  /** Work type and AI-DLC flow; null until intent metadata provides them. */
+  /** Work type and AI-DLC flow from intent metadata; null when unrecorded or unavailable. */
   work_type: string | null;
   flow: string | null;
-  /** Status when the report was generated. */
+  /**
+   * Status at the end of the period. The registry's status when nothing was recorded for the
+   * implementation after the period, otherwise derived from its workflow events up to the cutoff
+   * (`complete`, `parked` or `in-flight`).
+   */
   status: string;
   started_before_period: boolean;
   completed_in_period: boolean;
-  /** Lifetime first start and last completion; null when not recorded. */
+  /** First workflow start and last workflow completion up to the end of the period; null when none. */
   started_at: string | null;
   completed_at: string | null;
-  /** Wall-clock hours from first start to completion; null when not completed. */
+  /** Wall-clock hours from `started_at` to `completed_at`; null when either is missing. */
   elapsed_hours: number | null;
   contributors: string[];
   stages_completed: number;
@@ -466,8 +481,8 @@ export interface ImpactReport {
     started_in_period: number;
     completed_in_period: number;
     not_completed_in_period: number;
-    /** Count of worked-on implementations by status when the report was generated. */
-    by_current_status: { status: string; implementations: number }[];
+    /** Count of worked-on implementations by status at the end of the period (see `ImpactRegisterEntry.status`). */
+    by_status: { status: string; implementations: number }[];
     workflows_started: number;
     workflows_completed: number;
     stages_completed: number;
@@ -476,12 +491,17 @@ export interface ImpactReport {
     usage: PeriodUsage;
     ambiguous_usage: PeriodUsage;
     unattributed_usage: PeriodUsage;
-    tickets: ImpactAvailability & { referenced: number | null };
+    /** `referenced`: distinct ticket references; `without_ticket`: implementations with metadata but no ticket. */
+    tickets: ImpactAvailability & { referenced: number | null; without_ticket: number | null };
     work_types: ImpactAvailability & { breakdown: { work_type: string; implementations: number }[] | null };
     flows: ImpactAvailability & { breakdown: { flow: string; implementations: number }[] | null };
   };
   developers: ImpactDeveloper[];
   data_quality: PeriodProject["data_quality"];
+  /**
+   * Provisional: a placeholder until engineering evidence extraction (#22) exists. Its fields may
+   * change when that lands, with an `impact_schema_version` bump.
+   */
   engineering_evidence: ImpactAvailability & {
     tests_added_or_modified: number | null;
     tests_executed: number | null;
