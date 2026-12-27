@@ -14,6 +14,10 @@ inputs:
     description: Start of the activity period, as "<n>d" (e.g. 30d) or an ISO date.
     required: false
     default: "30d"
+  until:
+    description: End of the period (cutoff), an ISO date, inclusive. Defaults to now.
+    required: false
+    default: ""
   roster:
     description: Team roster JSON. Defaults to <path>/.aidlc-usage/team.json when that file exists.
     required: false
@@ -22,6 +26,26 @@ inputs:
     description: Where to write the reports. Defaults to a directory under RUNNER_TEMP, outside the checkout.
     required: false
     default: ""
+  html:
+    description: Also write the offline engineering impact report (engineering-impact-report.html and .json), "true" or "false".
+    required: false
+    default: "false"
+  pdf:
+    description: Also write engineering-impact-report.pdf (implies html). Needs Chrome, Chromium or Edge on the runner, as on ubuntu-latest.
+    required: false
+    default: "false"
+  pdf-browser:
+    description: Browser executable for the PDF. Defaults to the first of google-chrome, chromium and microsoft-edge on PATH.
+    required: false
+    default: ""
+  project-name:
+    description: Project name in the impact report header. Defaults to the repository name.
+    required: false
+    default: ""
+  hide-developer-names:
+    description: Show developers as "Developer 1", "Developer 2"… in the impact report ("true" or "false").
+    required: false
+    default: "false"
   upload-artifact:
     description: Upload the reports as a workflow artifact ("true" or "false").
     required: false
@@ -37,7 +61,7 @@ inputs:
 
 outputs:
   report-dir:
-    description: Directory containing usage-report.json and the CSV reports.
+    description: Directory containing usage-report.json, the CSV reports and, when requested, the engineering impact report.
     value: ${{ steps.report.outputs.dir }}
 
 runs:
@@ -57,9 +81,16 @@ runs:
         INPUT_SINCE: ${{ inputs.since }}
         INPUT_ROSTER: ${{ inputs.roster }}
         INPUT_OUTPUT_DIR: ${{ inputs.output-dir }}
+        INPUT_UNTIL: ${{ inputs.until }}
+        INPUT_HTML: ${{ inputs.html }}
+        INPUT_PDF: ${{ inputs.pdf }}
+        INPUT_PDF_BROWSER: ${{ inputs.pdf-browser }}
+        INPUT_PROJECT_NAME: ${{ inputs.project-name }}
+        INPUT_HIDE_DEVELOPER_NAMES: ${{ inputs.hide-developer-names }}
       # Node's permission model confines the reporter: it can read only its own source, the
       # repository (and the roster, if given) and can write only to the output directory.
-      # Child processes are allowed solely for the read-only `git log` used for attribution.
+      # Child processes are allowed solely for the read-only `git log` used for attribution
+      # and, with pdf, the headless browser that prints the HTML report (offline, see src/pdf.ts).
       run: |
         set -euo pipefail
         repo="$(cd "$INPUT_PATH" && pwd -P)"
@@ -73,11 +104,28 @@ runs:
           perms+=("--allow-fs-read=$roster")
           args+=(--roster "$roster")
         fi
-        node "${perms[@]}" "$src/cli.ts" "${args[@]}"
+        if [[ -n "$INPUT_UNTIL" ]]; then args+=(--until "$INPUT_UNTIL"); fi
+        if [[ -n "$INPUT_PROJECT_NAME" ]]; then args+=(--project-name "$INPUT_PROJECT_NAME"); fi
+        if [[ "$INPUT_HIDE_DEVELOPER_NAMES" == "true" ]]; then args+=(--hide-developer-names); fi
+        if [[ "$INPUT_HTML" == "true" ]]; then args+=(--html); fi
+        if [[ "$INPUT_PDF" == "true" ]]; then
+          browser="$INPUT_PDF_BROWSER"
+          if [[ -z "$browser" ]]; then
+            for name in google-chrome google-chrome-stable chromium chromium-browser microsoft-edge; do
+              if browser="$(command -v "$name")"; then break; fi
+              browser=""
+            done
+          fi
+          args+=(--pdf)
+          if [[ -n "$browser" ]]; then args+=(--pdf-browser "$browser"); fi
+        fi
+        # Set before running, so a failed PDF export still uploads the reports that were written.
         echo "dir=$out" >> "$GITHUB_OUTPUT"
+        node "${perms[@]}" "$src/cli.ts" "${args[@]}"
 
     - name: Upload report artifact
-      if: inputs.upload-artifact == 'true'
+      # Also after a failed step (e.g. PDF export), so the HTML and other reports are kept.
+      if: ${{ !cancelled() && inputs.upload-artifact == 'true' && steps.report.outputs.dir != '' }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ inputs.artifact-name }}

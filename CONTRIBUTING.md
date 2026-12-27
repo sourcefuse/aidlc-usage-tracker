@@ -12,8 +12,11 @@ npm ci --ignore-scripts   # never run third-party install scripts
 npm run prepare           # installs the husky git hooks (commit-msg: commitlint, pre-commit: npm run check)
 npm run check             # typecheck + lint + tests
 node tests/make-sample-repo.ts /tmp/sample
-node src/cli.ts --repo /tmp/sample --since 2026-01-01 --out /tmp/report
+node src/cli.ts --repo /tmp/sample --since 2026-01-01 --out /tmp/report --html   # or --pdf
 ```
+
+The PDF tests use a stand-in browser. Tests that drive a real browser run only when Chrome, Chromium or
+Edge and poppler's `pdftotext` are installed (CI installs `poppler-utils`); otherwise they are skipped.
 
 Source layout:
 
@@ -25,6 +28,10 @@ Source layout:
 | `src/git.ts` | Read-only, shell-free `git log` for attribution |
 | `src/identity.ts` | Identity normalisation and roster validation |
 | `src/report.ts` | Assembles intents, developers and audit-file rows |
+| `src/analytics.ts` | Date-range analytics over the report's history (no Node.js imports) |
+| `src/impact.ts` | Engineering impact report payload, built from the analytics (no Node.js imports) |
+| `src/html.ts` | Self-contained, escaped HTML rendering of the impact report (no Node.js imports) |
+| `src/pdf.ts` | Optional offline PDF export through a local headless Chrome/Chromium/Edge |
 | `src/output.ts` | CSV/JSON rendering and safe writes |
 | `src/cli.ts`, `src/index.ts` | CLI entry point and public API |
 
