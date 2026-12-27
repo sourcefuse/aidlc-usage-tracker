@@ -188,7 +188,10 @@ function isPdf(bytes: Buffer): boolean {
   if (bytes.length < 64) return false;
   return (
     bytes.subarray(0, 5).toString("latin1") === "%PDF-" &&
-    bytes.subarray(Math.max(0, bytes.length - 1024)).toString("latin1").includes("%%EOF")
+    bytes
+      .subarray(Math.max(0, bytes.length - 1024))
+      .toString("latin1")
+      .includes("%%EOF")
   );
 }
 

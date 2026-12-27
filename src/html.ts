@@ -467,7 +467,9 @@ function register(r: ImpactReport): string {
   return `<section id="register">
 <h2>Implementation register</h2>
 <p class="muted">Every implementation with AI-DLC activity in the reporting period, completed first.${
-    missing.length ? ` ${capitalise(missing.join(", "))} are not yet extracted by this tracker, so they are not shown.` : ""
+    missing.length
+      ? ` ${capitalise(missing.join(", "))} are not yet extracted by this tracker, so they are not shown.`
+      : ""
   }</p>
 ${table(
   head,

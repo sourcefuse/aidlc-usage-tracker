@@ -253,7 +253,11 @@ export function buildImpactReport(
     },
     register,
     definitions: DEFINITIONS,
-    limitations: limitations(period, rosterConfigured, METADATA_FIELDS.every((f) => available[f])),
+    limitations: limitations(
+      period,
+      rosterConfigured,
+      METADATA_FIELDS.every((f) => available[f]),
+    ),
     warnings: period.warnings,
   };
 }

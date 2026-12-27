@@ -302,10 +302,16 @@ describe("engineering impact with intent metadata", () => {
     assert.equal(out.delivery.tickets.referenced, new Set(out.register.flatMap((e) => e.ticket ?? [])).size);
     assert.equal(out.delivery.tickets.without_ticket, out.register.filter((e) => e.ticket === null).length);
     const types = out.delivery.work_types.breakdown ?? [];
-    assert.equal(types.reduce((a, t) => a + t.implementations, 0), out.register.length);
+    assert.equal(
+      types.reduce((a, t) => a + t.implementations, 0),
+      out.register.length,
+    );
     // An intent with metadata but no flow is not counted in the breakdown.
     const flows = out.delivery.flows.breakdown ?? [];
-    assert.equal(flows.reduce((a, f) => a + f.implementations, 0), out.register.filter((e) => e.flow !== null).length);
+    assert.equal(
+      flows.reduce((a, f) => a + f.implementations, 0),
+      out.register.filter((e) => e.flow !== null).length,
+    );
     assert.ok(!out.limitations.some((l) => /intent metadata/.test(l)));
 
     const html = renderImpactHtml(out);
@@ -317,7 +323,10 @@ describe("engineering impact with intent metadata", () => {
   });
 
   it("keeps fields that metadata doesn't provide unavailable", () => {
-    const out = impact(withMetadata(() => ({ ticket: null })), range);
+    const out = impact(
+      withMetadata(() => ({ ticket: null })),
+      range,
+    );
     assert.equal(out.delivery.tickets.available, true);
     assert.equal(out.delivery.tickets.referenced, 0);
     assert.equal(out.delivery.work_types.available, false);
