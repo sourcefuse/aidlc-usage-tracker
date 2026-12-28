@@ -312,7 +312,10 @@ function indexFiles(
     return file;
   };
   for (const d of days) get(d).days.push(d);
-  for (const s of snapshots) get(s).snapshots.push(s);
+  for (const s of snapshots) {
+    // Match the lifetime ledger: a stage snapshot needs a stage identity.
+    if (s.scope === "workflow" || s.stage_key !== null) get(s).snapshots.push(s);
+  }
   for (const e of events) {
     // Stage completions without a stage aren't accounted, as in the lifetime totals.
     const counted = e.event === "WORKFLOW_COMPLETED" || (e.event === "STAGE_COMPLETED" && e.stage_key !== null);

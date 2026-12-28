@@ -408,6 +408,24 @@ describe("historical usage accounting", () => {
     assert.deepEqual(all.flags, ["usage_decreased"]);
   });
 
+  it("ignores snapshots without a stage identity when accounting period usage", () => {
+    const r = single(
+      workflowDone("2026-01-02T01:00:00Z", usage(100, 0, 0, 0, "1.00")),
+      stageDone("2026-01-03T01:00:00Z", "", usage(10, 0, 0, 0, "0.10")),
+      stageDone("2026-01-05T01:00:00Z", "", usage(5, 0, 0, 0, "0.05")),
+      workflowDone("2026-01-05T02:00:00Z", usage(120, 0, 0, 0, "1.20")),
+    );
+    const delta = period(r, "2026-01-05", "2026-01-05").project.usage;
+    assert.equal(tokens(delta), 20);
+    assert.equal(cost(delta), 0.2);
+    assert.equal(delta.partial, false);
+    assert.deepEqual(delta.flags, []);
+
+    const unnamedOnly = period(r, "2026-01-03", "2026-01-03").project.usage;
+    assert.deepEqual(unnamedOnly, { usage: null, partial: true, flags: ["usage_pending"] });
+    assert.equal(r.history.usage_snapshots.filter((s) => s.scope === "stage" && s.stage_key === null).length, 2);
+  });
+
   it("marks inconsistent snapshots instead of reporting negative usage", () => {
     const r = single(
       stageDone("2026-01-02T01:00:00Z", "a", usage(10, 10, 10, 10, "1.00")),
