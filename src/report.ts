@@ -400,13 +400,22 @@ export function buildHistory(
       const stage = e.stage && STAGE_NAME.test(e.stage) ? e.stage : null;
       const stageKey = e.stage ? keyOf(e.stage) : null;
       if (HISTORY_EVENTS.has(e.event)) {
-        events.push({ ...owner, ...location, at: e.timestamp, event: e.event, stage, stage_key: stageKey });
+        events.push({
+          ...owner,
+          ...location,
+          at: e.timestamp,
+          record_index: e.index,
+          event: e.event,
+          stage,
+          stage_key: stageKey,
+        });
       }
       if (e.usage && (e.event === "STAGE_COMPLETED" || e.event === "WORKFLOW_COMPLETED")) {
         snapshots.push({
           ...owner,
           ...location,
           at: e.timestamp,
+          record_index: e.index,
           scope: e.event === "STAGE_COMPLETED" ? "stage" : "workflow",
           stage,
           stage_key: e.event === "STAGE_COMPLETED" ? stageKey : null,

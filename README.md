@@ -269,6 +269,10 @@ taken gets a ` (#2)`-style suffix. Two people are never merged because their lab
 always identifies the stage within its audit file: the stage name, or `#1`, `#2`… (in order of first
 appearance in that file) when the name is left out. Group snapshots by `stage_key`, not `stage`.
 
+History events and snapshots include `record_index`, the zero-based audit record index within the file.
+It links a usage snapshot to its completion and gives the order when timestamps tie. Older reports
+may omit it. Analytics marks usage partial if those reports leave completion coverage ambiguous.
+
 Usage snapshots are **cumulative per audit file**, so don't sum them. To reproduce the report's usage for one
 audit file up to a date:
 
@@ -349,8 +353,8 @@ comes with one or more flags:
 | Flag | Meaning |
 | --- | --- |
 | `usage_pending` | Activity after the file's last snapshot in the period. With no snapshot at all, usage is `null`. |
-| `usage_missing` | A stage or workflow completed in the period with no usage snapshot for it at or after that point. A later snapshot of a different stage doesn't count. |
-| `baseline_missing` | Activity before the period but no earlier snapshot, so the figure may include earlier usage. |
+| `usage_missing` | A stage or workflow completed in the period without a covering snapshot. The selected workflow total covers stages through its snapshot. A stage snapshot covers completions for that stage through its snapshot. |
+| `baseline_missing` | The opening ledger lacks a snapshot for prior activity that the closing ledger may include. This can happen when one stage has a baseline and the earlier usage for another stage first appears in the period. |
 | `ledger_reset` | A snapshot fell below an earlier one of the same stage or workflow after the baseline, in any counter (input, output, cache read, cache write or cost), even if the token total rose. It isn't reconstructed; usage is `null`. |
 | `usage_decreased` | A reset with no earlier baseline. The latest snapshot is used, as in the lifetime totals. |
 | `inconsistent_snapshots` | A field would be negative, for example when the ledger switches between the stage and workflow totals. Usage is `null`. |

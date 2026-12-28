@@ -318,7 +318,12 @@ function indexFiles(
     const counted = e.event === "WORKFLOW_COMPLETED" || (e.event === "STAGE_COMPLETED" && e.stage_key !== null);
     if (counted) get(e).completions.push(e);
   }
-  for (const f of files.values()) f.snapshots.sort((a, b) => compare(a.at, b.at));
+  const byRecordOrder = (a: HistoryEvent | HistoryUsageSnapshot, b: HistoryEvent | HistoryUsageSnapshot) =>
+    compare(a.at, b.at) || (a.record_index ?? -1) - (b.record_index ?? -1);
+  for (const f of files.values()) {
+    f.snapshots.sort(byRecordOrder);
+    f.completions.sort(byRecordOrder);
+  }
   return files;
 }
 
@@ -326,13 +331,12 @@ function indexFiles(
  * Usage one audit file recorded in the period, or null when the file has no activity in it.
  *
  * - Baseline: the ledger just before the period; end: the ledger at the end of the period.
- * - `baseline_missing`: activity before the period but no snapshot, so the figure can include
- *   earlier usage (an upper bound).
+ * - `baseline_missing`: the opening ledger lacks usage for earlier activity that the closing
+ *   ledger may include (an upper bound).
  * - `usage_pending`: activity after the last snapshot in the period; that usage is not recorded
  *   yet. With no snapshot in the period at all, usage is unavailable (null), never 0.
- * - `usage_missing`: a stage or workflow completed in the period without a snapshot for that
- *   scope at or after it, so its usage isn't in the figure. A later snapshot of another scope
- *   doesn't cover it.
+ * - `usage_missing`: a completion in the period has no covering snapshot. A workflow total
+ *   selected by the ledger also covers stage completions through that snapshot.
  * - A snapshot lower than the previous one in its scope means the ledger was reset. Across a
  *   baseline that cannot be reconstructed: `ledger_reset` and null. Without a baseline the
  *   latest values are used as the lifetime accounting does: `usage_decreased`.
@@ -345,17 +349,26 @@ function accountFile(file: FileInfo, w: Window): FileUsage | null {
   const before = file.snapshots.filter((s) => s.at < w.start);
   const upTo = file.snapshots.filter((s) => s.at < w.end);
   const within = upTo.slice(before.length);
-  const covered = (e: HistoryEvent) => within.some((s) => s.at >= e.at && scopeOf(s) === scopeOf(e));
-  if (file.completions.some((e) => e.at >= w.start && e.at < w.end && !covered(e))) flags.add("usage_missing");
+  const completions = file.completions.filter((e) => e.at >= w.start && e.at < w.end);
   if (within.length === 0) {
+    if (completions.length > 0) flags.add("usage_missing");
     flags.add("usage_pending");
     return { usage: null, flags };
   }
   if ((within.at(-1) as HistoryUsageSnapshot).at < (maxOf(days.map((d) => d.last_at)) as string)) {
     flags.add("usage_pending");
   }
-  const baseline = before.length > 0 ? ledgerAt(before) : null;
-  if (baseline === null && file.days.some((d) => d.day < w.from)) flags.add("baseline_missing");
+  const baseline = ledgerAt(before);
+  const closing = ledgerAt(upTo);
+  if (uncoveredScopes(completions, within, closing.workflow).size > 0) flags.add("usage_missing");
+  const priorCompletions = file.completions.filter((e) => e.at < w.start);
+  const uncoveredAtStart = uncoveredScopes(priorCompletions, before, baseline.workflow);
+  const includesEarlierUsage = closing.workflow
+    ? closing.workflow.at >= w.start && uncoveredAtStart.size > 0
+    : within.some((s) => s.scope === "stage" && uncoveredAtStart.has(scopeOf(s)));
+  if (includesEarlierUsage || (baseline.total === null && file.days.some((d) => d.day < w.from))) {
+    flags.add("baseline_missing");
+  }
   if (decreased(before, within)) {
     if (before.length > 0) {
       flags.add("ledger_reset");
@@ -363,13 +376,13 @@ function accountFile(file: FileInfo, w: Window): FileUsage | null {
     }
     flags.add("usage_decreased");
   }
-  const usage = subtract(ledgerAt(upTo), baseline);
+  const usage = subtract(closing.total, baseline.total);
   if (!usage) flags.add("inconsistent_snapshots");
   return { usage, flags };
 }
 
-/** The ledger total as the lifetime accounting computes it, from the given snapshots only. */
-function ledgerAt(snapshots: HistoryUsageSnapshot[]): Usage | null {
+/** The lifetime ledger total and its workflow snapshot when the workflow supplies the total. */
+function ledgerAt(snapshots: HistoryUsageSnapshot[]): { total: Usage | null; workflow?: HistoryUsageSnapshot } {
   const events: AuditEvent[] = snapshots.map((s, index) => ({
     event: s.scope === "stage" ? "STAGE_COMPLETED" : "WORKFLOW_COMPLETED",
     timestamp: s.at,
@@ -378,12 +391,55 @@ function ledgerAt(snapshots: HistoryUsageSnapshot[]): Usage | null {
     usage: s.usage,
     index,
   }));
-  return accountShard(events).total;
+  const { total, unstagedTokens } = accountShard(events);
+  // The lifetime ledger chooses the workflow when it exists and has at least as many tokens as the stage sum.
+  const workflow =
+    unstagedTokens !== null && unstagedTokens >= 0 ? snapshots.findLast((s) => s.scope === "workflow") : undefined;
+  return { total, workflow };
 }
 
 /** Accounting scope of a snapshot or completion event: the workflow, or one stage. */
 const scopeOf = (s: HistoryUsageSnapshot | HistoryEvent) =>
   ("scope" in s ? s.scope === "workflow" : s.event === "WORKFLOW_COMPLETED") ? "workflow" : `stage:${s.stage_key}`;
+
+/** Keeps the latest record per scope and the number of records tied at its timestamp. */
+function latestByScope<T extends HistoryUsageSnapshot | HistoryEvent>(records: T[]) {
+  const latest = new Map<string, { record: T; count: number }>();
+  for (const record of records) {
+    const scope = scopeOf(record);
+    const prior = latest.get(scope);
+    latest.set(scope, { record, count: prior && prior.record.at === record.at ? prior.count + 1 : 1 });
+  }
+  return latest;
+}
+
+function uncoveredScopes(
+  completions: HistoryEvent[],
+  snapshots: HistoryUsageSnapshot[],
+  workflow: HistoryUsageSnapshot | undefined,
+): Set<string> {
+  const uncovered = new Set<string>();
+  const latestSnapshots = latestByScope(snapshots);
+  for (const [scope, completion] of latestByScope(completions)) {
+    if (scope !== "workflow" && workflow && coversCompletion(workflow, completion.record, false)) continue;
+    const snapshot = latestSnapshots.get(scope);
+    // Older reports can prove an equal-time match when each completion has its own snapshot.
+    if (!snapshot || !coversCompletion(snapshot.record, completion.record, snapshot.count >= completion.count)) {
+      uncovered.add(scope);
+    }
+  }
+  return uncovered;
+}
+
+function coversCompletion(
+  snapshot: HistoryUsageSnapshot,
+  completion: HistoryEvent,
+  legacyTieCovered: boolean,
+): boolean {
+  if (snapshot.at !== completion.at) return snapshot.at > completion.at;
+  if (snapshot.record_index === undefined || completion.record_index === undefined) return legacyTieCovered;
+  return snapshot.record_index >= completion.record_index;
+}
 
 /** True when any cumulative counter falls between consecutive snapshots of the same scope. */
 function decreased(before: HistoryUsageSnapshot[], within: HistoryUsageSnapshot[]): boolean {

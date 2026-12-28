@@ -319,6 +319,66 @@ describe("historical usage accounting", () => {
     assert.deepEqual(period(wf, "2026-01-02", "2026-01-02").project.usage.flags, ["usage_missing"]);
   });
 
+  it("covers earlier stages when the workflow snapshot supplies the total", () => {
+    const missing = stageDone("2026-01-02T01:00:00Z", "a");
+    const workflow = workflowDone("2026-01-02T02:00:00Z", usage(2, 2, 2, 2, "2.00"));
+    const covered = generatePeriodReport(single(missing, workflow), "all").project.usage;
+    assert.equal(cost(covered), 2);
+    assert.deepEqual(covered.flags, []);
+
+    const reopened = stageDone("2026-01-02T03:00:00Z", "a");
+    const uncovered = generatePeriodReport(single(missing, workflow, reopened), "all").project.usage;
+    assert.deepEqual(uncovered.flags, ["usage_missing", "usage_pending"]);
+
+    const largerStage = stageDone("2026-01-02T01:30:00Z", "b", usage(3, 3, 3, 3, "3.00"));
+    const stageTotal = generatePeriodReport(single(missing, largerStage, workflow), "all").project.usage;
+    assert.equal(cost(stageTotal), 3);
+    assert.deepEqual(stageTotal.flags, ["usage_missing"]);
+  });
+
+  it("flags usage without a baseline for the scope that contributes it", () => {
+    const missing = stageDone("2026-01-02T01:00:00Z", "a");
+    const otherStage = stageDone("2026-01-02T02:00:00Z", "b", usage(1, 1, 1, 1, "1.00"));
+    const first = stageDone("2026-01-05T01:00:00Z", "a", usage(2, 2, 2, 2, "2.00"));
+    const gap = period(single(missing, otherStage, first), "2026-01-05", "2026-01-05").project.usage;
+    assert.equal(cost(gap), 2);
+    assert.deepEqual(gap.flags, ["baseline_missing"]);
+
+    const workflow = workflowDone("2026-01-02T03:00:00Z", usage(1, 1, 1, 1, "1.00"));
+    const covered = period(single(missing, otherStage, workflow, first), "2026-01-05", "2026-01-05").project.usage;
+    assert.equal(cost(covered), 2);
+    assert.deepEqual(covered.flags, []);
+
+    const newWorkflow = workflowDone("2026-01-05T01:00:00Z", usage(3, 3, 3, 3, "3.00"));
+    const aggregate = period(single(missing, otherStage, newWorkflow), "2026-01-05", "2026-01-05").project.usage;
+    assert.equal(cost(aggregate), 2);
+    assert.deepEqual(aggregate.flags, ["baseline_missing"]);
+  });
+
+  it("uses audit order to match completions and snapshots at the same timestamp", () => {
+    const at = "2026-01-02T01:00:00Z";
+    const missing = stageDone(at, "a");
+    const recorded = stageDone(at, "a", usage(1, 1, 1, 1, "1.00"));
+    const workflow = workflowDone(at, usage(1, 1, 1, 1, "1.00"));
+    for (const snapshot of [recorded, workflow]) {
+      const earlier = generatePeriodReport(single(missing, snapshot), "all").project.usage;
+      const later = generatePeriodReport(single(snapshot, missing), "all").project.usage;
+      assert.deepEqual(earlier.flags, []);
+      assert.deepEqual(later.flags, ["usage_missing"]);
+    }
+
+    const oldReport = single(missing, recorded);
+    assert.deepEqual(
+      oldReport.history.events.map((event) => event.record_index),
+      [0, 1],
+    );
+    assert.equal(oldReport.history.usage_snapshots[0].record_index, 1);
+    for (const row of [...oldReport.history.events, ...oldReport.history.usage_snapshots]) delete row.record_index;
+    assert.deepEqual(generatePeriodReport(oldReport, "all").project.usage.flags, ["usage_missing"]);
+    oldReport.history.events.shift();
+    assert.deepEqual(generatePeriodReport(oldReport, "all").project.usage.flags, []);
+  });
+
   it("detects a drop in any single counter, not just the token total", () => {
     // Totals rise at every step (200 -> 215 -> 330), but input falls from 100 to 5.
     const blocks = [
@@ -470,6 +530,7 @@ describe("real-format fixture and portability", () => {
     const r = build(new TestRepo().write(intentAudit("i1", "dev-a-laptop.md"), text).commit(DEV_A, "feat: a"));
     const all = generatePeriodReport(r, "all");
     assert.deepEqual(all.project.usage.usage, r.intents[0].usage);
+    assert.deepEqual(all.project.usage.flags, []);
     assert.equal(all.project.events, 1224);
     assert.equal(all.project.milestones.stages_completed, 12);
     assert.equal(all.project.implementations_completed, 1);

@@ -150,6 +150,8 @@ export interface HistoryDeveloper {
 /** One timestamped session, stage or workflow lifecycle event. */
 export interface HistoryEvent extends HistoryOwner, HistoryLocation {
   at: string;
+  /** Zero-based audit record index within the file. Older reports may omit it. */
+  record_index?: number;
   event: string;
   /** Stage name, or null when there is none or it isn't a plain identifier (redacted). */
   stage: string | null;
@@ -169,6 +171,8 @@ export interface HistoryActivityDay extends HistoryOwner, HistoryLocation {
 /** One cumulative usage snapshot exactly as recorded (repeated snapshots are all kept). */
 export interface HistoryUsageSnapshot extends HistoryOwner, HistoryLocation {
   at: string;
+  /** Index of the completion event that recorded this snapshot. Older reports may omit it. */
+  record_index?: number;
   /** `stage` for STAGE_COMPLETED snapshots, `workflow` for WORKFLOW_COMPLETED snapshots. */
   scope: "stage" | "workflow";
   stage: string | null;
