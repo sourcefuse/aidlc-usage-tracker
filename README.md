@@ -174,7 +174,8 @@ release unseen.
 3. Check that:
    - everyone on the roster appears;
    - no one is `unmatched` (if someone is, add their email to the roster);
-   - the run log shows no `warning:` lines.
+   - the run log shows no `warning:` lines, except the one about assumed membership if some roster entries
+     have no `memberships`.
 
 ### Troubleshooting
 
