@@ -1,7 +1,8 @@
 // Copyright (c) 2026 SourceFuse
 // SPDX-License-Identifier: MIT
 
-import type { Identity, RosterMember } from "./types.ts";
+import { isCalendarDay } from "./dates.ts";
+import type { Identity, MembershipInterval, RosterMember } from "./types.ts";
 
 const NOREPLY_DOMAIN = "@users.noreply.github.com";
 const QUOTES = new Set(['"', "'", "“", "”", "‘", "’"]);
@@ -38,11 +39,11 @@ export function isBot(email: string, name: string): boolean {
   return /\[bot\]/i.test(name) || /\[bot\]/i.test(email);
 }
 
-/** Validates a parsed roster document: `{ "members": [{ "name", "github"?, "emails"? }] }`. */
+/** Validates a parsed roster document and normalises identities and membership dates. */
 export function parseRoster(document: unknown, source: string): RosterMember[] {
   const members = (document as { members?: unknown } | null)?.members;
   if (!Array.isArray(members)) throw new Error(`Roster ${source} must be an object with a "members" array.`);
-  return members.map((m, i) => {
+  const roster = members.map((m, i) => {
     const r = (m ?? {}) as Record<string, unknown>;
     if (typeof r.name !== "string" || !r.name.trim()) throw new Error(`Roster member #${i + 1} needs a "name".`);
     const emails = Array.isArray(r.emails) ? r.emails.filter((e): e is string => typeof e === "string") : [];
@@ -50,8 +51,73 @@ export function parseRoster(document: unknown, source: string): RosterMember[] {
       name: r.name.trim(),
       github: typeof r.github === "string" && r.github.trim() ? r.github.trim().replace(/^@/, "") : null,
       emails: emails.map((e) => normaliseIdentity(e, "").email),
+      memberships: r.memberships,
     };
   });
+  return validateRosterMemberships(roster, source);
+}
+
+/** Also used for rosters supplied programmatically to the report builder. */
+export function validateRosterMemberships(
+  roster: (Omit<RosterMember, "memberships"> & { memberships?: unknown })[],
+  source: string,
+): RosterMember[] {
+  const members = roster.map<RosterMember>(({ memberships, ...member }, i) => {
+    if (memberships === undefined) return member;
+    const location = `Roster ${source} member #${i + 1} (${member.name}) memberships`;
+    if (!Array.isArray(memberships)) throw new Error(`${location} must be an array.`);
+    const intervals = memberships.map((value, index) => ({
+      interval: parseMembership(value, `${location}[${index}]`),
+      index,
+    }));
+    intervals.sort((a, b) => a.interval.from.localeCompare(b.interval.from));
+    for (let j = 1; j < intervals.length; j++) {
+      const previous = intervals[j - 1];
+      const next = intervals[j];
+      if (previous.interval.until === undefined || next.interval.from < previous.interval.until) {
+        throw new Error(`${location}[${next.index}] overlaps memberships[${previous.index}].`);
+      }
+    }
+    return { ...member, memberships: intervals.map(({ interval }) => interval) };
+  });
+  if (members.every((m) => m.memberships === undefined)) return members;
+  const owners = new Map<string, number>();
+  for (const [i, member] of members.entries()) {
+    const login = rosterLogin(member);
+    const aliases = new Set(login ? [`github:${login}`] : []);
+    for (const email of member.emails) {
+      const id = normaliseIdentity(email, "");
+      if (id.email) aliases.add(id.email);
+      if (id.login) aliases.add(id.key);
+    }
+    for (const alias of aliases) {
+      const other = owners.get(alias);
+      if (other === undefined) owners.set(alias, i);
+      else if (member.memberships !== undefined || members[other].memberships !== undefined) {
+        throw new Error(
+          `Roster ${source} members #${other + 1} and #${i + 1} share identity ${alias}. Use one roster entry per identity.`,
+        );
+      }
+    }
+  }
+  return members;
+}
+
+function parseMembership(value: unknown, location: string): MembershipInterval {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`${location} must be an object.`);
+  }
+  const { role, eligible_for_adoption, from, until } = value as Record<string, unknown>;
+  if (typeof role !== "string" || !role.trim()) throw new Error(`${location}.role must be a non-empty string.`);
+  if (typeof eligible_for_adoption !== "boolean") {
+    throw new Error(`${location}.eligible_for_adoption must be true or false.`);
+  }
+  if (!isCalendarDay(from)) throw new Error(`${location}.from must be a valid UTC date (YYYY-MM-DD).`);
+  if (until !== undefined && !isCalendarDay(until)) {
+    throw new Error(`${location}.until must be a valid UTC date (YYYY-MM-DD).`);
+  }
+  if (until !== undefined && until <= from) throw new Error(`${location}.until must be after .from.`);
+  return { role: role.trim(), eligible_for_adoption, from, ...(until === undefined ? {} : { until }) };
 }
 
 /**

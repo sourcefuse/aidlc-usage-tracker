@@ -3,9 +3,10 @@
 
 /** Builds the normalised report from an AI-DLC workspace: intents, developers and audit files. */
 import { accountShard, addUsage, byTime } from "./accounting.ts";
+import { calculateAdoption } from "./analytics.ts";
 import { parseAuditShard } from "./audit.ts";
 import { readGitInfo } from "./git.ts";
-import { findRosterMember, rosterLogin } from "./identity.ts";
+import { findRosterMember, rosterLogin, validateRosterMemberships } from "./identity.ts";
 import type {
   Attribution,
   AuditEvent,
@@ -18,6 +19,7 @@ import type {
   HistoryUsageSnapshot,
   Identity,
   IntentReport,
+  MembershipInterval,
   Report,
   RosterMember,
   ShardAccount,
@@ -107,13 +109,17 @@ export function buildReport(workspace: AidlcWorkspace, options: ReportOptions): 
   const developers = buildDevelopers(shards, people, statusByKey, options);
   // Built last so People resolves identities in the same order as before history existed.
   const history = buildHistory(shards, people, registries, developers, options.roster !== null);
+  const since = options.since.toISOString();
+  const until = options.until.toISOString();
+  const adoption = calculateAdoption(history, { from: since.slice(0, 10), to: until.slice(0, 10) });
+  warnings.push(...adoption.warnings);
 
   return {
     schema_version: SCHEMA_VERSION,
-    generated_at: options.until.toISOString(),
+    generated_at: until,
     source: { repo: process.env.GITHUB_REPOSITORY ?? null, ref: git.ref, commit: git.commit, shallow: git.shallow },
     aidlc_compatibility: AIDLC_COMPATIBILITY,
-    period: { since: options.since.toISOString(), until: options.until.toISOString() },
+    period: { since, until },
     warnings,
     intents,
     developers,
@@ -127,6 +133,7 @@ export function buildReport(workspace: AidlcWorkspace, options: ReportOptions): 
       flags: [...s.account.flags].sort(),
     })),
     history,
+    adoption,
   };
 }
 
@@ -153,6 +160,7 @@ interface PersonEntry {
   github: string | null;
   emails: Set<string>;
   onRoster: boolean;
+  memberships?: MembershipInterval[];
 }
 
 /**
@@ -169,10 +177,10 @@ export class People {
   private readonly labels = new Set<string>();
 
   constructor(roster: RosterMember[] | null) {
-    this.roster = roster;
+    this.roster = roster === null ? null : validateRosterMemberships(roster, "options.roster");
     const nameCount = new Map<string, number>();
-    for (const m of roster ?? []) nameCount.set(m.name, (nameCount.get(m.name) ?? 0) + 1);
-    for (const m of roster ?? []) {
+    for (const m of this.roster ?? []) nameCount.set(m.name, (nameCount.get(m.name) ?? 0) + 1);
+    for (const m of this.roster ?? []) {
       const login = rosterLogin(m);
       // Order-independent: the GitHub login if known, otherwise the alphabetically first email.
       const email = [...m.emails].sort()[0];
@@ -181,7 +189,13 @@ export class People {
       const shared = (nameCount.get(m.name) ?? 0) > 1;
       const label = this.uniqueLabel(shared && handle ? `${m.name} (${handle})` : m.name);
       this.memberIds.set(m, id);
-      this.entries.set(id, { label, github: m.github ?? login, emails: new Set(m.emails), onRoster: true });
+      this.entries.set(id, {
+        label,
+        github: m.github ?? login,
+        emails: new Set(m.emails),
+        onRoster: true,
+        memberships: m.memberships,
+      });
     }
   }
 
@@ -435,15 +449,19 @@ export function buildHistory(
     roster_configured: rosterConfigured,
     first_event_at: first,
     last_event_at: last,
-    developers: developers.map((d) => ({
-      developer_id: d.developer_id,
-      developer: d.developer,
-      github: d.github,
-      emails: d.emails,
-      on_roster: people.entries.get(d.developer_id)?.onRoster ?? false,
-      first_activity: d.first_activity,
-      last_activity: d.last_activity,
-    })),
+    developers: developers.map((d) => {
+      const person = people.entries.get(d.developer_id);
+      return {
+        developer_id: d.developer_id,
+        developer: d.developer,
+        github: d.github,
+        emails: d.emails,
+        on_roster: person?.onRoster ?? false,
+        ...(person?.memberships === undefined ? {} : { memberships: person.memberships }),
+        first_activity: d.first_activity,
+        last_activity: d.last_activity,
+      };
+    }),
     events,
     activity_days: activityDays,
     usage_snapshots: snapshots,

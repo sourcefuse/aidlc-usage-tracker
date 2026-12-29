@@ -112,12 +112,22 @@ Points to note:
 
 ### Step 2: Add the team roster (recommended)
 
-Create `.aidlc-usage/team.json` listing everyone expected to use AI-DLC. Without a roster, the report can't
-show who has **no** recorded usage.
+Create `.aidlc-usage/team.json` to track people expected to use AI-DLC and contributors whose roles are
+known. A roster lets you include eligible people with no recorded usage in adoption metrics.
 
 ```json
 {
-  "members": [{ "name": "Ada Lovelace", "github": "ada-l", "emails": ["ada@example.com", "ada.personal@example.org"] }]
+  "members": [
+    {
+      "name": "Ada Lovelace",
+      "github": "ada-l",
+      "emails": ["ada@example.com"],
+      "memberships": [
+        { "role": "developer", "eligible_for_adoption": true, "from": "2026-09-01", "until": "2026-12-01" },
+        { "role": "developer", "eligible_for_adoption": true, "from": "2027-01-04" }
+      ]
+    }
+  ]
 }
 ```
 
@@ -125,9 +135,18 @@ show who has **no** recorded usage.
 - **`emails`** lists every address the person commits with (`git config user.email`).
 - **`github`** is the person's GitHub login. It is used when commits come from a
   `…@users.noreply.github.com` address, as with web-UI squash merges.
+- **`memberships`** lists non-overlapping intervals. Dates use `YYYY-MM-DD` in UTC. The `from` day is
+  included and the `until` day is excluded. Omit `until` for an ongoing interval. Keep departed members
+  in the roster with their closed intervals so earlier reports can still use them. Add another interval
+  when someone rejoins or changes role or eligibility.
+- **`role` and `eligible_for_adoption`** are required in each interval. The Boolean eligibility field
+  controls adoption independently of the role label.
+- **Legacy roster entries** without `memberships` are assumed eligible across all dates. Reports flag
+  that assumption. An explicit empty array records zero membership intervals.
 
-Authors who match nobody appear as `unmatched`. Add their address to the right member.
-See also [`examples/team.json`](examples/team.json).
+Authors who match nobody appear as `unmatched`. Add their address to the right member. Use one roster
+entry per GitHub identity or email when configuring memberships. See [`examples/team.json`](examples/team.json)
+for an example with a former developer, a current developer and an architect who is ineligible for adoption.
 
 ### Step 3: Keep the action up to date
 
@@ -233,6 +252,10 @@ than one author goes to an `(ambiguous)` row, and usage in a file with no attrib
 
 This is the normalised source of all three CSVs, for dashboards or other integrations (`schema_version: 1`).
 
+The additive `adoption` summary uses the inclusive UTC dates of `period.since` and `period.until`.
+It contains the same membership metrics as `project.adoption` in the shared analytics API.
+Existing CSV columns and JSON fields retain their original meanings.
+
 #### `history`: all-time activity for date-range dashboards
 
 `history` holds every merged audit record's activity across **all dates**, whatever `--since` is set to,
@@ -247,6 +270,8 @@ any existing field, and the CSVs are unchanged. Every developer object also gain
 | `events[]`                        | Every session (`SESSION_STARTED`, `SESSION_RESUMED`), stage (`STAGE_STARTED`, `STAGE_COMPLETED`) and workflow (`WORKFLOW_STARTED` / `_PARKED` / `_UNPARKED` / `_COMPLETED`) event: `at`, `event`, `stage`, `stage_key`. |
 | `activity_days[]`                 | One row per audit file and UTC day, counting **every** event type: `day`, `events`, `first_at`, `last_at`. Use it for adoption ("any recorded AI-DLC activity").                                                        |
 | `usage_snapshots[]`               | Every cumulative usage snapshot as recorded, repeats included: `at`, `scope` (`stage` / `workflow`), `stage`, `stage_key` and `usage` (tokens, `costUsd`, `hasUnpriced`).                                               |
+
+Developer rows include `memberships` when explicitly configured in the roster.
 
 Each `events`, `activity_days` and `usage_snapshots` row also carries:
 
@@ -319,22 +344,50 @@ generatePeriodReport(report, { from: "2026-01-01", to: "2026-03-31" });
 
 ### Metric definitions
 
-| Metric                      | Definition                                                                                                                                                                                                        |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Active developer            | An attributed developer with **any** recorded audit event in the period.                                                                                                                                          |
-| `team_size`, `adoption_pct` | Roster size, and active roster members as a share of it. Both are `null` without a roster; `active_developers` then reports observed participation. The roster is today's roster, not historical team membership. |
-| `previously_active`         | Activity before the period but none in it. Counted among roster members, or among all known developers without a roster.                                                                                          |
-| `no_recorded_activity`      | Nothing recorded on `main` up to the end of the period. This doesn't prove the person didn't use AI-DLC.                                                                                                          |
-| Developer `status`          | `active`, `previously_active` or `no_recorded_activity`, by the same rules.                                                                                                                                       |
-| Sessions, milestones        | `SESSION_STARTED` / `SESSION_RESUMED`, workflow start, park, unpark and complete, and stage start and complete events in the period.                                                                              |
-| Implementations worked on   | Intents with any activity in the period, including ones started before it (`started_before_period`).                                                                                                              |
-| Implementations completed   | Intents with a `WORKFLOW_COMPLETED` event in the period. A developer's count covers intents they were active on in the period.                                                                                    |
-| `current_status`            | The intent's status when the report was generated, not during the period.                                                                                                                                         |
-| `daily`, `weekly`           | Every day of the period, and ISO weeks starting on Monday. Edge weeks give their `days_in_period`.                                                                                                                |
+| Metric                      | Definition                                                                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Active developer            | An attributed developer with **any** recorded audit event in the period.                                                             |
+| `team_size`, `adoption_pct` | Legacy all-roster count and share with activity in the period. Use `project.adoption` for membership-aware metrics.                  |
+| `previously_active`         | Activity before the period but none in it. Counted among roster members, or among all known developers without a roster.             |
+| `no_recorded_activity`      | Nothing recorded on `main` up to the end of the period. This doesn't prove the person didn't use AI-DLC.                             |
+| Developer `status`          | `active`, `previously_active` or `no_recorded_activity`, by the same rules.                                                          |
+| Sessions, milestones        | `SESSION_STARTED` / `SESSION_RESUMED`, workflow start, park, unpark and complete, and stage start and complete events in the period. |
+| Implementations worked on   | Intents with any activity in the period, including ones started before it (`started_before_period`).                                 |
+| Implementations completed   | Intents with a `WORKFLOW_COMPLETED` event in the period. A developer's count covers intents they were active on in the period.       |
+| `current_status`            | The intent's status when the report was generated, not during the period.                                                            |
+| `daily`, `weekly`           | Every day of the period, and ISO weeks starting on Monday. Edge weeks give their `days_in_period`.                                   |
 
 Ambiguous and unattributed activity is never counted as a developer. It is reported in
 `project.data_quality`, `project.ambiguous_usage` and `project.unattributed_usage`, and as its own
 `by_developer` rows.
+
+### Membership-aware adoption
+
+`project.adoption.as_of` is the last UTC day of the selected period, including for earlier reports.
+For the `all` preset, this is the last recorded activity day when history exists. A qualifying activity
+is any attributed audit event recorded on a day when the person was eligible. Missing activity means no
+recorded usage. All recorded activity, implementations, tokens and costs continue to count in project totals.
+
+| Field                                           | Who counts                                                                                                                                                              |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `eligible_at_cutoff`                            | Distinct roster identities eligible on the cutoff day.                                                                                                                  |
+| `lifetime_adoption`                             | Among those eligible at cutoff, the share with activity in any eligible interval through that day. Activity in earlier eligible intervals counts for returning members. |
+| `recent_participation`                          | Among those eligible at cutoff, the share with eligible activity inside the selected period.                                                                            |
+| `historical_participation`, `weekly`, `monthly` | Among distinct people eligible on at least one day in the period or bucket, the share with eligible activity there.                                                     |
+
+Someone eligible for part of a bucket counts once. Weeks start on Monday and months follow the UTC
+calendar. Each bucket gives its inclusive `from` and `to` dates clipped to the selected period.
+
+Each rate includes `numerator`, `denominator` and `percentage`. A missing roster gives a `null`
+denominator and percentage. A configured roster with an empty eligible cohort gives a zero denominator
+and a `null` percentage.
+
+The `developers` list joins to `history.developers` on `developer_id` and gives the classification and
+role as of the cutoff, plus the `membership_source` (`explicit`, `assumed`, or `null`). `former` means an
+eligible interval ended and no interval covers the cutoff. `ineligible` means an explicit interval
+covers the cutoff with eligibility set to `false`. `unmatched` means no entry in a configured roster
+matched the author. `unclassified` covers authors without a roster and roster entries with neither a
+current interval nor prior eligibility. `warnings` lists any assumption about historical membership.
 
 ### Usage for a period
 

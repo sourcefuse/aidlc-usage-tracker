@@ -184,12 +184,21 @@ describe("adoption", () => {
       { name: "Carol", github: null, emails: ["carol@example.com"] },
       { name: "Lead", github: null, emails: [LEAD.email] },
     ];
-    const p = period(build(repo(), roster), "2026-02-01", "2026-02-15");
+    const report = build(repo(), roster);
+    assert.ok(report.warnings.some((warning) => warning.includes("Historical membership is assumed for 4")));
+    delete report.adoption; // Older JSON has history without membership metadata or an adoption summary.
+    const p = period(report, "2026-02-01", "2026-02-15");
     assert.equal(p.project.team_size, 4);
     assert.equal(p.project.active_on_roster, 1);
     assert.equal(p.project.active_not_on_roster, 1);
     assert.equal(p.project.active_developers, 2);
     assert.equal(p.project.adoption_pct, 25);
+    const adoption = p.project.adoption;
+    assert.equal(adoption.eligible_at_cutoff, 4);
+    assert.deepEqual(adoption.lifetime_adoption, { numerator: 2, denominator: 4, percentage: 50 });
+    assert.deepEqual(adoption.recent_participation, { numerator: 1, denominator: 4, percentage: 25 });
+    assert.equal(adoption.developers.filter((d) => d.membership_source === "assumed").length, 4);
+    assert.ok(p.warnings.some((warning) => warning.includes("Historical membership is assumed for 4")));
     assert.equal(p.project.previously_active, 1);
     // Carol never, and Lead only after the period ended.
     assert.equal(p.project.no_recorded_activity, 2);
@@ -561,11 +570,11 @@ describe("real-format fixture and portability", () => {
   });
 
   it("keeps the analytics free of Node.js imports so browsers can reuse them", () => {
-    for (const file of ["analytics.ts", "accounting.ts"]) {
+    for (const file of ["analytics.ts", "accounting.ts", "dates.ts"]) {
       const source = readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
       const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]);
       assert.ok(
-        imports.every((i) => i === "./types.ts" || i === "./accounting.ts"),
+        imports.every((i) => i === "./types.ts" || i === "./accounting.ts" || i === "./dates.ts"),
         `${file} imports ${imports.join(", ")}`,
       );
     }

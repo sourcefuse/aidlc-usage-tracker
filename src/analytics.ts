@@ -14,13 +14,21 @@
  * up to the lifetime total wherever no ledger reset intervenes.
  */
 import { accountShard, addUsage } from "./accounting.ts";
+import { isCalendarDay } from "./dates.ts";
 import type {
+  AdoptionBucket,
+  AdoptionDeveloper,
+  AdoptionRate,
+  AdoptionReport,
   AuditEvent,
+  History,
   HistoryActivityDay,
+  HistoryDeveloper,
   HistoryEvent,
   HistoryLocation,
   HistoryOwner,
   HistoryUsageSnapshot,
+  MembershipInterval,
   PeriodDay,
   PeriodDeveloper,
   PeriodDeveloperStatus,
@@ -47,7 +55,6 @@ export interface PeriodOptions {
 const DAY_MS = 86_400_000;
 const MAX_PERIOD_DAYS = 3_660;
 const PRESET_DAYS: Record<Exclude<PeriodPreset, "all">, number> = { "7d": 7, "30d": 30, "90d": 90 };
-const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 /** An ISO timestamp with an explicit `Z` or `±hh:mm` offset, so its UTC day never depends on the host. */
 const TIMESTAMP = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/i;
 const UNNAMED_STAGE = "(unnamed)";
@@ -220,10 +227,8 @@ export function generatePeriodReport(
   const activeOnRoster = active.filter((d) => d.on_roster).length;
   const teamSize = rosterConfigured ? pool.length : null;
 
-  const warnings: string[] = [];
-  if (!rosterConfigured) {
-    warnings.push("No roster configured: adoption percentage is unavailable; only observed participants are counted.");
-  }
+  const adoption = calculateAdoption(h, { from, to });
+  const warnings = [...adoption.warnings];
   if (h.first_event_at === null) warnings.push("The report has no recorded AI-DLC activity.");
   else if (end <= h.first_event_at || (h.last_event_at !== null && start > h.last_event_at)) {
     warnings.push("The period lies outside the recorded history.");
@@ -235,6 +240,7 @@ export function generatePeriodReport(
     active_on_roster: rosterConfigured ? activeOnRoster : null,
     active_not_on_roster: active.filter((d) => !d.on_roster).length,
     adoption_pct: teamSize ? round((activeOnRoster / teamSize) * 100, 2) : null,
+    adoption,
     previously_active: pool.filter((d) => d.status === "previously_active").length,
     no_recorded_activity: pool.filter((d) => d.status === "no_recorded_activity").length,
     events: sum(periodDays.map((a) => a.events)),
@@ -270,6 +276,148 @@ export function generatePeriodReport(
     implementations,
     warnings,
   };
+}
+
+// ---------------------------------------------------------------------------------------
+// Membership and adoption
+// ---------------------------------------------------------------------------------------
+
+type DayRange = AdoptionReport["period"];
+
+interface MemberActivity {
+  /** Undefined for a legacy member assumed eligible on all days. */
+  eligibleIntervals: MembershipInterval[] | undefined;
+  eligibleAtCutoff: boolean;
+  lifetime: boolean;
+  weeks: Set<string>;
+  months: Set<string>;
+}
+
+/** Shared by the normalised report and date-range analytics. Ranges are inclusive UTC days. */
+export function calculateAdoption(history: History, period: DayRange): AdoptionReport {
+  const { from, to } = period;
+  const rosterConfigured = history.roster_configured;
+  const roster = new Map<string, MemberActivity>();
+  const developers = history.developers.map((d) => {
+    const classification = classifyMembership(d, to, rosterConfigured);
+    if (classification.membership_source !== null) {
+      roster.set(d.developer_id, {
+        eligibleIntervals: d.memberships?.filter((m) => m.eligible_for_adoption),
+        eligibleAtCutoff: classification.classification === "eligible",
+        lifetime: false,
+        weeks: new Set(),
+        months: new Set(),
+      });
+    }
+    return classification;
+  });
+
+  for (const day of history.activity_days) {
+    if (day.attribution !== "attributed" || day.developer_id === null || day.day > to) continue;
+    const member = roster.get(day.developer_id);
+    if (!member || (member.eligibleIntervals && !member.eligibleIntervals.some((m) => inMembership(m, day.day)))) {
+      continue;
+    }
+    member.lifetime = true;
+    if (day.day >= from) {
+      member.weeks.add(weekStart(day.day));
+      member.months.add(day.day.slice(0, 7));
+    }
+  }
+
+  const currentMembers = [...roster.values()].filter((m) => m.eligibleAtCutoff);
+  const eligible = rosterConfigured ? currentMembers.length : null;
+  const recent = (member: MemberActivity) => member.weeks.size > 0;
+  const historical = (range: DayRange, participated: (member: MemberActivity) => boolean): AdoptionRate => {
+    let denominator = 0;
+    let numerator = 0;
+    if (range.from <= range.to) {
+      for (const member of roster.values()) {
+        const intervals = member.eligibleIntervals;
+        if (intervals && !intervals.some((m) => m.from <= range.to && beforeMembershipEnd(m, range.from))) continue;
+        denominator++;
+        if (participated(member)) numerator++;
+      }
+    }
+    return adoptionRate(numerator, rosterConfigured ? denominator : null);
+  };
+
+  const warnings: string[] = [];
+  if (!rosterConfigured) {
+    warnings.push("No roster configured: adoption percentages are unavailable.");
+  }
+  const assumed = [...roster.values()].filter((member) => member.eligibleIntervals === undefined).length;
+  if (assumed) warnings.push(`Historical membership is assumed for ${assumed} roster entries without memberships.`);
+
+  return {
+    period,
+    as_of: to,
+    eligible_at_cutoff: eligible,
+    lifetime_adoption: adoptionRate(currentMembers.filter((m) => m.lifetime).length, eligible),
+    recent_participation: adoptionRate(currentMembers.filter(recent).length, eligible),
+    historical_participation: historical(period, recent),
+    weekly: adoptionBuckets(period, "week", (range) => {
+      const key = weekStart(range.from);
+      return historical(range, (m) => m.weeks.has(key));
+    }),
+    monthly: adoptionBuckets(period, "month", (range) => {
+      const key = range.from.slice(0, 7);
+      return historical(range, (m) => m.months.has(key));
+    }),
+    developers,
+    warnings,
+  };
+}
+
+function classifyMembership(d: HistoryDeveloper, cutoff: string, rosterConfigured: boolean): AdoptionDeveloper {
+  const developer_id = d.developer_id;
+  if (!rosterConfigured || !d.on_roster) {
+    return {
+      developer_id,
+      classification: rosterConfigured ? "unmatched" : "unclassified",
+      membership_source: null,
+      role: null,
+    };
+  }
+  if (d.memberships === undefined) {
+    return { developer_id, classification: "eligible", membership_source: "assumed", role: null };
+  }
+  const membership = d.memberships.find((m) => inMembership(m, cutoff));
+  let classification: AdoptionDeveloper["classification"] = "unclassified";
+  if (membership) classification = membership.eligible_for_adoption ? "eligible" : "ineligible";
+  else if (d.memberships.some((m) => m.eligible_for_adoption && m.from < cutoff)) classification = "former";
+  return { developer_id, classification, membership_source: "explicit", role: membership?.role ?? null };
+}
+
+function beforeMembershipEnd(m: MembershipInterval, day: string): boolean {
+  return m.until === undefined || day < m.until;
+}
+
+function inMembership(m: MembershipInterval, day: string): boolean {
+  return m.from <= day && beforeMembershipEnd(m, day);
+}
+
+function adoptionRate(numerator: number, denominator: number | null): AdoptionRate {
+  return { numerator, denominator, percentage: denominator ? round((numerator / denominator) * 100, 2) : null };
+}
+
+function adoptionBuckets(
+  period: DayRange,
+  unit: "week" | "month",
+  calculate: (period: DayRange) => AdoptionRate,
+): AdoptionBucket[] {
+  const buckets: AdoptionBucket[] = [];
+  const cutoff = Date.parse(`${period.to}T00:00:00.000Z`);
+  for (let from = period.from; from <= period.to; ) {
+    const end = new Date(`${from}T00:00:00.000Z`);
+    if (unit === "week") end.setUTCDate(end.getUTCDate() + 6 - mondayOffset(end));
+    else end.setUTCMonth(end.getUTCMonth() + 1, 0);
+    const to = new Date(Math.min(end.getTime(), cutoff)).toISOString().slice(0, 10);
+    buckets.push({ from, to, ...calculate({ from, to }) });
+    if (to === period.to) break;
+    from = addDays(to, 1);
+  }
+  return buckets;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -519,9 +667,9 @@ function trends(
   }
   const weekly = new Map<string, PeriodWeek & { ids: Set<string> }>();
   for (const row of daily.values()) {
-    const weekStart = addDays(row.day, -((new Date(`${row.day}T00:00:00Z`).getUTCDay() + 6) % 7));
-    const week = weekly.get(weekStart) ?? {
-      week_start: weekStart,
+    const start = weekStart(row.day);
+    const week = weekly.get(start) ?? {
+      week_start: start,
       days_in_period: 0,
       active_developers: 0,
       events: 0,
@@ -534,7 +682,7 @@ function trends(
     week.sessions += row.sessions;
     week.stages_completed += row.stages_completed;
     for (const id of row.ids) week.ids.add(id);
-    weekly.set(weekStart, week);
+    weekly.set(start, week);
   }
   const strip = <T extends { ids: Set<string>; active_developers: number }>({ ids, ...rest }: T) => ({
     ...rest,
@@ -604,7 +752,7 @@ function toDay(value: string | Date, name: string): string {
     if (Number.isNaN(value.getTime())) throw new RangeError(`Invalid ${name} date.`);
     return value.toISOString().slice(0, 10);
   }
-  if (typeof value === "string" && DATE_ONLY.test(value) && isCalendarDay(value)) return value;
+  if (isCalendarDay(value)) return value;
   const match = typeof value === "string" ? TIMESTAMP.exec(value) : null;
   // The calendar date is checked as written, so `2026-02-30T…` is rejected rather than rolled over.
   if (match && isCalendarDay(match[1])) {
@@ -616,10 +764,12 @@ function toDay(value: string | Date, name: string): string {
   );
 }
 
-/** True when `YYYY-MM-DD` names a real calendar day. */
-function isCalendarDay(day: string): boolean {
-  const parsed = new Date(`${day}T00:00:00.000Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(day);
+function mondayOffset(date: Date): number {
+  return (date.getUTCDay() + 6) % 7;
+}
+
+function weekStart(day: string): string {
+  return addDays(day, -mondayOffset(new Date(`${day}T00:00:00.000Z`)));
 }
 
 function addDays(day: string, n: number): string {

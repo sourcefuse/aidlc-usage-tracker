@@ -67,7 +67,6 @@ export function main(argv: string[], now: Date = new Date()): number {
 
   const roster = loadRoster(workspace, values.roster);
   const report = buildReport(workspace, { since: parseSince(values.since, now), until: now, roster });
-  if (!roster) report.warnings.push("No roster found; members without activity cannot be listed.");
   writeReportFiles(out, renderCsvs(report));
 
   for (const w of report.warnings) process.stderr.write(`warning: ${w}\n`);
