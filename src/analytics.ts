@@ -222,12 +222,17 @@ export function generatePeriodReport(
 
   // Project ----------------------------------------------------------------------------
   const rosterConfigured = h.roster_configured;
-  const pool = rosterConfigured ? developers.filter((d) => d.on_roster) : developers;
+  // `all` ends at the last recorded event, but the current team is the one on the report date.
+  const today = toDay(options.now ?? input.generated_at, "now");
+  const adoption = calculateAdoption(h, { from, to }, spec === "all" && today > to ? today : to);
+  // Legacy roster members are always eligible, so these match the whole roster unless memberships are configured.
+  const eligible = new Set(
+    adoption.developers.filter((d) => d.classification === "eligible").map((d) => d.developer_id),
+  );
+  const pool = rosterConfigured ? developers.filter((d) => eligible.has(d.developer_id)) : developers;
   const active = developers.filter((d) => d.status === "active");
   const activeOnRoster = active.filter((d) => d.on_roster).length;
-  const teamSize = rosterConfigured ? pool.length : null;
 
-  const adoption = calculateAdoption(h, { from, to });
   const warnings = [...adoption.warnings];
   if (h.first_event_at === null) warnings.push("The report has no recorded AI-DLC activity.");
   else if (end <= h.first_event_at || (h.last_event_at !== null && start > h.last_event_at)) {
@@ -235,11 +240,11 @@ export function generatePeriodReport(
   }
 
   const project: PeriodReport["project"] = {
-    team_size: teamSize,
+    team_size: adoption.eligible_at_cutoff,
     active_developers: active.length,
     active_on_roster: rosterConfigured ? activeOnRoster : null,
     active_not_on_roster: active.filter((d) => !d.on_roster).length,
-    adoption_pct: teamSize ? round((activeOnRoster / teamSize) * 100, 2) : null,
+    adoption_pct: adoption.recent_participation.percentage,
     adoption,
     previously_active: pool.filter((d) => d.status === "previously_active").length,
     no_recorded_activity: pool.filter((d) => d.status === "no_recorded_activity").length,
@@ -293,13 +298,16 @@ interface MemberActivity {
   months: Set<string>;
 }
 
-/** Shared by the normalised report and date-range analytics. Ranges are inclusive UTC days. */
-export function calculateAdoption(history: History, period: DayRange): AdoptionReport {
+/**
+ * Shared by the normalised report and date-range analytics. Ranges are inclusive UTC days.
+ * `asOf` is the cutoff for the current team and must not be before the end of the period.
+ */
+export function calculateAdoption(history: History, period: DayRange, asOf: string = period.to): AdoptionReport {
   const { from, to } = period;
   const rosterConfigured = history.roster_configured;
   const roster = new Map<string, MemberActivity>();
   const developers = history.developers.map((d) => {
-    const classification = classifyMembership(d, to, rosterConfigured);
+    const classification = classifyMembership(d, asOf, rosterConfigured);
     if (classification.membership_source !== null) {
       roster.set(d.developer_id, {
         eligibleIntervals: d.memberships?.filter((m) => m.eligible_for_adoption),
@@ -313,13 +321,13 @@ export function calculateAdoption(history: History, period: DayRange): AdoptionR
   });
 
   for (const day of history.activity_days) {
-    if (day.attribution !== "attributed" || day.developer_id === null || day.day > to) continue;
+    if (day.attribution !== "attributed" || day.developer_id === null || day.day > asOf) continue;
     const member = roster.get(day.developer_id);
     if (!member || (member.eligibleIntervals && !member.eligibleIntervals.some((m) => inMembership(m, day.day)))) {
       continue;
     }
     member.lifetime = true;
-    if (day.day >= from) {
+    if (day.day >= from && day.day <= to) {
       member.weeks.add(weekStart(day.day));
       member.months.add(day.day.slice(0, 7));
     }
@@ -346,12 +354,17 @@ export function calculateAdoption(history: History, period: DayRange): AdoptionR
   if (!rosterConfigured) {
     warnings.push("No roster configured: adoption percentages are unavailable.");
   }
-  const assumed = [...roster.values()].filter((member) => member.eligibleIntervals === undefined).length;
-  if (assumed) warnings.push(`Historical membership is assumed for ${assumed} roster entries without memberships.`);
+  const assumed = history.developers.filter((d) => roster.has(d.developer_id) && d.memberships === undefined);
+  if (assumed.length) {
+    const names = assumed.map((d) => d.developer).join(", ");
+    warnings.push(
+      `Historical membership is assumed for ${assumed.length} roster entries without memberships: ${names}.`,
+    );
+  }
 
   return {
     period,
-    as_of: to,
+    as_of: asOf,
     eligible_at_cutoff: eligible,
     lifetime_adoption: adoptionRate(currentMembers.filter((m) => m.lifetime).length, eligible),
     recent_participation: adoptionRate(currentMembers.filter(recent).length, eligible),

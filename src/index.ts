@@ -5,7 +5,7 @@
 export { accountShard, addUsage, tokenTotal } from "./accounting.ts";
 export { generatePeriodReport, type PeriodOptions, type PeriodReportInput, resolvePeriod } from "./analytics.ts";
 export { parseAuditShard } from "./audit.ts";
-export { main, parseSince } from "./cli.ts";
+export { main, parseSince, parseUntil } from "./cli.ts";
 export { normaliseIdentity, parseRoster } from "./identity.ts";
 export { csvCell, renderCsvs, writeReportFiles } from "./output.ts";
 export { AIDLC_COMPATIBILITY, AMBIGUOUS, buildReport, SCHEMA_VERSION, UNATTRIBUTED } from "./report.ts";

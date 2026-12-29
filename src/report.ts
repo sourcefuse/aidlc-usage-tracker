@@ -36,6 +36,8 @@ export interface ReportOptions {
   since: Date;
   until: Date;
   roster: RosterMember[] | null;
+  /** When the report was produced; defaults to `until`. */
+  generatedAt?: Date;
 }
 
 /** One audit file with its parsed events, accounting and git attribution. Exported for tests. */
@@ -113,10 +115,18 @@ export function buildReport(workspace: AidlcWorkspace, options: ReportOptions): 
   const until = options.until.toISOString();
   const adoption = calculateAdoption(history, { from: since.slice(0, 10), to: until.slice(0, 10) });
   warnings.push(...adoption.warnings);
+  // People who left or are not expected to use AI-DLC should not read as missing usage.
+  const classifications = new Map(adoption.developers.map((d) => [d.developer_id, d.classification]));
+  for (const d of developers) {
+    const classification = classifications.get(d.developer_id);
+    if (d.roster_status !== "active" && (classification === "former" || classification === "ineligible")) {
+      d.roster_status = classification;
+    }
+  }
 
   return {
     schema_version: SCHEMA_VERSION,
-    generated_at: until,
+    generated_at: (options.generatedAt ?? options.until).toISOString(),
     source: { repo: process.env.GITHUB_REPOSITORY ?? null, ref: git.ref, commit: git.commit, shallow: git.shallow },
     aidlc_compatibility: AIDLC_COMPATIBILITY,
     period: { since, until },

@@ -5,6 +5,7 @@ import { isCalendarDay } from "./dates.ts";
 import type { Identity, MembershipInterval, RosterMember } from "./types.ts";
 
 const NOREPLY_DOMAIN = "@users.noreply.github.com";
+const MEMBERSHIP_FIELDS = ["role", "eligible_for_adoption", "from", "until"];
 const QUOTES = new Set(['"', "'", "“", "”", "‘", "’"]);
 
 /**
@@ -106,6 +107,11 @@ export function validateRosterMemberships(
 function parseMembership(value: unknown, location: string): MembershipInterval {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new Error(`${location} must be an object.`);
+  }
+  // A misspelt `until` would otherwise turn a closed interval into an ongoing one.
+  const unknown = Object.keys(value).find((key) => !MEMBERSHIP_FIELDS.includes(key));
+  if (unknown !== undefined) {
+    throw new Error(`${location} has an unknown field "${unknown}" (use ${MEMBERSHIP_FIELDS.join(", ")}).`);
   }
   const { role, eligible_for_adoption, from, until } = value as Record<string, unknown>;
   if (typeof role !== "string" || !role.trim()) throw new Error(`${location}.role must be a non-empty string.`);

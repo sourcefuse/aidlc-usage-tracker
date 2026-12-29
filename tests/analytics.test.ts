@@ -186,6 +186,7 @@ describe("adoption", () => {
     ];
     const report = build(repo(), roster);
     assert.ok(report.warnings.some((warning) => warning.includes("Historical membership is assumed for 4")));
+    assert.ok(report.warnings.some((warning) => /without memberships: .*Carol/.test(warning)));
     delete report.adoption; // Older JSON has history without membership metadata or an adoption summary.
     const p = period(report, "2026-02-01", "2026-02-15");
     assert.equal(p.project.team_size, 4);

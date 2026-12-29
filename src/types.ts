@@ -89,7 +89,7 @@ export interface DeveloperReport {
   developer: string;
   github: string | null;
   emails: string[];
-  roster_status: "active" | "inactive_in_period" | "no_usage_recorded" | "unmatched";
+  roster_status: "active" | "inactive_in_period" | "no_usage_recorded" | "former" | "ineligible" | "unmatched";
   first_activity: string | null;
   last_activity: string | null;
   active_days: number;
@@ -233,7 +233,7 @@ export interface AdoptionDeveloper {
 export interface AdoptionReport {
   /** Inclusive UTC days for recent and historical participation. */
   period: { from: string; to: string };
-  /** Inclusive UTC cutoff for current eligibility and lifetime adoption. */
+  /** Inclusive UTC cutoff for current eligibility and lifetime adoption. Can be after `period.to` for `all`. */
   as_of: string;
   eligible_at_cutoff: number | null;
   lifetime_adoption: AdoptionRate;
@@ -362,16 +362,16 @@ export interface PeriodImplementation {
 }
 
 export interface PeriodProject {
-  /** Roster size; null without a roster. */
+  /** Members eligible at the cutoff (all of a legacy roster); null without a roster. */
   team_size: number | null;
   /** Attributed developers (on the roster or not) with activity in the period. */
   active_developers: number;
   active_on_roster: number | null;
   active_not_on_roster: number;
-  /** Legacy `active_on_roster / team_size`; use `adoption` for historical eligibility. */
+  /** Same as `adoption.recent_participation.percentage`. */
   adoption_pct: number | null;
   adoption: AdoptionReport;
-  /** Counted among roster members when a roster is configured, otherwise among all known developers. */
+  /** Counted among members eligible at the cutoff when a roster is configured, otherwise among all known developers. */
   previously_active: number;
   no_recorded_activity: number;
   events: number;

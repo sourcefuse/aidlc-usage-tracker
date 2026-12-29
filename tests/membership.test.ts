@@ -48,6 +48,7 @@ describe("roster membership validation", () => {
       [[{ ...valid, from: "2026-02-29" }], /memberships\[0\]\.from/],
       [[{ ...valid, from: "2026-02-01T00:00:00Z" }], /memberships\[0\]\.from/],
       [[{ ...valid, until: null }], /memberships\[0\]\.until/],
+      [[{ ...membership("2026-02-01"), untill: "2026-02-10" }], /memberships\[0\] has an unknown field "untill"/],
       [[membership("2026-02-10", "2026-02-09")], /until must be after/],
       [[membership("2026-02-10", "2026-02-10")], /until must be after/],
       [[membership("2026-02-09"), valid], /memberships\[0\] overlaps memberships\[1\]/],
@@ -168,6 +169,41 @@ describe("membership-aware adoption from the normalised report", () => {
     assert.equal(adoption.developers.find((d) => d.developer_id === joining.email)?.role, "architect");
   });
 
+  it("regenerates an earlier report from the CLI with --until", () => {
+    const out = join(repo.dir, "out-earlier");
+    const run = (...args: string[]) => main(["--repo", repo.dir, "--out", out, ...args], until);
+    assert.equal(run("--since", from, "--until", "2026-01-31"), 0);
+    const json: Report = JSON.parse(readFileSync(join(out, "usage-report.json"), "utf8"));
+    assert.deepEqual(json.adoption, analytics(from, "2026-01-31"));
+    assert.equal(json.period.until, "2026-01-31T23:59:59.999Z");
+    assert.equal(json.generated_at, until.toISOString());
+    const active = json.developers.filter((d) => d.roster_status === "active").map((d) => d.developer_id);
+    assert.deepEqual(active.sort(), [DEV_A.email, DEV_B.email].sort());
+    assert.deepEqual(json.history, report.history);
+    assert.throws(() => run("--since", "2026-02-01", "--until", "2026-01-31"), /is after --until/);
+  });
+
+  it("leaves former and ineligible members out of the older team metrics and statuses", () => {
+    const project = generatePeriodReport(report, { from: "2026-02-10", to }).project;
+    assert.equal(project.team_size, 2);
+    assert.equal(project.adoption_pct, 0);
+    assert.equal(project.previously_active, 2);
+    assert.equal(project.no_recorded_activity, 0);
+    const later = build("2026-02-10", until);
+    const statuses = (r: Report) => new Map(r.developers.map((d) => [d.developer_id, d.roster_status]));
+    assert.equal(statuses(later).get(DEV_B.email), "former");
+    assert.equal(statuses(later).get(LEAD.email), "ineligible");
+    assert.equal(statuses(later).get(DEV_A.email), "inactive_in_period");
+    assert.equal(statuses(report).get(DEV_B.email), "active", "activity in the period is still shown");
+    const legacy = build(
+      "2026-02-10",
+      until,
+      roster.map(({ memberships: _, ...m }) => m as (typeof roster)[number]),
+    );
+    assert.equal(statuses(legacy).get(DEV_B.email), "inactive_in_period");
+    assert.equal(generatePeriodReport(legacy, { from: "2026-02-10", to }).project.team_size, 4);
+  });
+
   it("uses eligibility at earlier cutoffs and counts any event on the inclusive start day", () => {
     assert.deepEqual(analytics("2026-01-11").lifetime_adoption, rate(0, 0, null));
     const joiningDay = analytics("2026-01-12");
@@ -182,6 +218,23 @@ describe("membership-aware adoption from the normalised report", () => {
     assert.deepEqual(analytics("2026-02-10").lifetime_adoption, rate(1, 2, 50));
     assert.deepEqual(analytics("2026-02-01", to).recent_participation, rate(0, 2, 0));
     assert.deepEqual(analytics("2026-02-01", "2026-02-13").recent_participation, rate(1, 2, 50));
+  });
+
+  it("uses the report date, not the last activity day, as the cutoff for all", () => {
+    const members = [
+      { ...roster[0], memberships: [membership("2026-01-12", "2026-02-20")] },
+      { ...roster[1], memberships: [membership("2026-02-20")] },
+    ];
+    const quiet = build(from, new Date("2026-03-01T12:00:00Z"), members);
+    const all = generatePeriodReport(quiet, "all").project.adoption;
+    assert.deepEqual(all.period, { from: "2026-01-11", to: "2026-02-13" });
+    assert.equal(all.as_of, "2026-03-01");
+    assert.deepEqual(all.lifetime_adoption, rate(0, 1, 0));
+    assert.deepEqual(all.historical_participation, rate(1, 1, 100));
+    assert.equal(all.developers.find((d) => d.developer_id === DEV_A.email)?.classification, "former");
+    const earlier = generatePeriodReport(quiet, "all", { now: "2026-02-15" }).project.adoption;
+    assert.equal(earlier.as_of, "2026-02-15");
+    assert.deepEqual(earlier.lifetime_adoption, rate(1, 1, 100));
   });
 
   it("clips historical weeks and months and counts each eligible person once per bucket", () => {
