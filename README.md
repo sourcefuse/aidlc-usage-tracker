@@ -117,9 +117,7 @@ show who has **no** recorded usage.
 
 ```json
 {
-  "members": [
-    { "name": "Ada Lovelace", "github": "ada-l", "emails": ["ada@example.com", "ada.personal@example.org"] }
-  ]
+  "members": [{ "name": "Ada Lovelace", "github": "ada-l", "emails": ["ada@example.com", "ada.personal@example.org"] }]
 }
 ```
 
@@ -161,13 +159,13 @@ release unseen.
 
 ### Troubleshooting
 
-| Symptom | Likely cause and fix |
-|---|---|
-| `No aidlc/spaces directory found` | `aidlc/` isn't committed on `main`, or `path` points at the wrong folder. |
-| Everything is `(unattributed)`, or a "shallow clone" warning | The checkout is missing `fetch-depth: 0`. |
-| A teammate shows as `unmatched` | They commit with an email that isn't in the roster. Add it. |
-| A teammate shows as `no_usage_recorded` but uses AI-DLC | Their work isn't merged to `main` yet, or their `audit/` files weren't committed. |
-| Usage cells are blank | The intent hasn't completed a stage yet, it was run outside Claude Code, or AI-DLC usage tracking is disabled (`AIDLC_DISABLE_USAGE_TRACKING`). |
+| Symptom                                                      | Likely cause and fix                                                                                                                            |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `No aidlc/spaces directory found`                            | `aidlc/` isn't committed on `main`, or `path` points at the wrong folder.                                                                       |
+| Everything is `(unattributed)`, or a "shallow clone" warning | The checkout is missing `fetch-depth: 0`.                                                                                                       |
+| A teammate shows as `unmatched`                              | They commit with an email that isn't in the roster. Add it.                                                                                     |
+| A teammate shows as `no_usage_recorded` but uses AI-DLC      | Their work isn't merged to `main` yet, or their `audit/` files weren't committed.                                                               |
+| Usage cells are blank                                        | The intent hasn't completed a stage yet, it was run outside Claude Code, or AI-DLC usage tracking is disabled (`AIDLC_DISABLE_USAGE_TRACKING`). |
 
 ### What developers do from now on
 
@@ -183,15 +181,15 @@ release unseen.
 
 ## Action inputs and outputs
 
-| Input | Default | Description |
-|---|---|---|
-| `path` | `.` | Checked-out AI-DLC repository. |
-| `since` | `30d` | Start of the activity period: `<n>d` or an ISO date. |
-| `roster` | `<path>/.aidlc-usage/team.json` if present | Team roster JSON. |
-| `output-dir` | `$RUNNER_TEMP/aidlc-usage-report` | Report directory, outside the checkout. |
-| `upload-artifact` | `true` | Upload the reports as an artifact. |
-| `artifact-name` | `aidlc-usage-report` | Artifact name. |
-| `retention-days` | `90` | Artifact retention, subject to repository and organisation limits. |
+| Input             | Default                                    | Description                                                        |
+| ----------------- | ------------------------------------------ | ------------------------------------------------------------------ |
+| `path`            | `.`                                        | Checked-out AI-DLC repository.                                     |
+| `since`           | `30d`                                      | Start of the activity period: `<n>d` or an ISO date.               |
+| `roster`          | `<path>/.aidlc-usage/team.json` if present | Team roster JSON.                                                  |
+| `output-dir`      | `$RUNNER_TEMP/aidlc-usage-report`          | Report directory, outside the checkout.                            |
+| `upload-artifact` | `true`                                     | Upload the reports as an artifact.                                 |
+| `artifact-name`   | `aidlc-usage-report`                       | Artifact name.                                                     |
+| `retention-days`  | `90`                                       | Artifact retention, subject to repository and organisation limits. |
 
 Output: `report-dir`, the directory holding the reports.
 
@@ -207,7 +205,7 @@ All costs are AI-DLC's **estimates at list price**, not your bill. Missing value
   - `no_usage_recorded`: on the roster, with no activity in the merged records on `main`;
   - `unmatched`: an author who isn't on the roster.
 
-  `no_usage_recorded` means *nothing was found on `main`*. It doesn't prove someone never used AI-DLC.
+  `no_usage_recorded` means _nothing was found on `main`_. It doesn't prove someone never used AI-DLC.
 - **Activity for the period:** `active_days` and `sessions` (`SESSION_STARTED` and `SESSION_RESUMED` events).
   `first_activity` and `last_activity` cover all time.
 - **Lifetime totals:** `intents_participated_lifetime`, `intents_completed_lifetime`, and the `lifetime_*` token and cost columns.
@@ -241,14 +239,14 @@ This is the normalised source of all three CSVs, for dashboards or other integra
 so a dashboard can filter any date range without re-reading the audit files. It was added without changing
 any existing field, and the CSVs are unchanged. Every developer object also gains a `developer_id`.
 
-| Field | Contents |
-| --- | --- |
-| `roster_configured` | Whether a roster was used. Without one, people with no activity can't be listed. |
-| `first_event_at`, `last_event_at` | Range of all recorded audit events. |
-| `developers[]` | Everyone in `developers`, including roster members with no recorded usage: `developer_id`, `developer`, `github`, `emails`, `on_roster`, `first_activity`, `last_activity`. |
-| `events[]` | Every session (`SESSION_STARTED`, `SESSION_RESUMED`), stage (`STAGE_STARTED`, `STAGE_COMPLETED`) and workflow (`WORKFLOW_STARTED` / `_PARKED` / `_UNPARKED` / `_COMPLETED`) event: `at`, `event`, `stage`, `stage_key`. |
-| `activity_days[]` | One row per audit file and UTC day, counting **every** event type: `day`, `events`, `first_at`, `last_at`. Use it for adoption ("any recorded AI-DLC activity"). |
-| `usage_snapshots[]` | Every cumulative usage snapshot as recorded, repeats included: `at`, `scope` (`stage` / `workflow`), `stage`, `stage_key` and `usage` (tokens, `costUsd`, `hasUnpriced`). |
+| Field                             | Contents                                                                                                                                                                                                                |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `roster_configured`               | Whether a roster was used. Without one, people with no activity can't be listed.                                                                                                                                        |
+| `first_event_at`, `last_event_at` | Range of all recorded audit events.                                                                                                                                                                                     |
+| `developers[]`                    | Everyone in `developers`, including roster members with no recorded usage: `developer_id`, `developer`, `github`, `emails`, `on_roster`, `first_activity`, `last_activity`.                                             |
+| `events[]`                        | Every session (`SESSION_STARTED`, `SESSION_RESUMED`), stage (`STAGE_STARTED`, `STAGE_COMPLETED`) and workflow (`WORKFLOW_STARTED` / `_PARKED` / `_UNPARKED` / `_COMPLETED`) event: `at`, `event`, `stage`, `stage_key`. |
+| `activity_days[]`                 | One row per audit file and UTC day, counting **every** event type: `day`, `events`, `first_at`, `last_at`. Use it for adoption ("any recorded AI-DLC activity").                                                        |
+| `usage_snapshots[]`               | Every cumulative usage snapshot as recorded, repeats included: `at`, `scope` (`stage` / `workflow`), `stage`, `stage_key` and `usage` (tokens, `costUsd`, `hasUnpriced`).                                               |
 
 Each `events`, `activity_days` and `usage_snapshots` row also carries:
 
@@ -321,18 +319,18 @@ generatePeriodReport(report, { from: "2026-01-01", to: "2026-03-31" });
 
 ### Metric definitions
 
-| Metric | Definition |
-| --- | --- |
-| Active developer | An attributed developer with **any** recorded audit event in the period. |
+| Metric                      | Definition                                                                                                                                                                                                        |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Active developer            | An attributed developer with **any** recorded audit event in the period.                                                                                                                                          |
 | `team_size`, `adoption_pct` | Roster size, and active roster members as a share of it. Both are `null` without a roster; `active_developers` then reports observed participation. The roster is today's roster, not historical team membership. |
-| `previously_active` | Activity before the period but none in it. Counted among roster members, or among all known developers without a roster. |
-| `no_recorded_activity` | Nothing recorded on `main` up to the end of the period. This doesn't prove the person didn't use AI-DLC. |
-| Developer `status` | `active`, `previously_active` or `no_recorded_activity`, by the same rules. |
-| Sessions, milestones | `SESSION_STARTED` / `SESSION_RESUMED`, workflow start, park, unpark and complete, and stage start and complete events in the period. |
-| Implementations worked on | Intents with any activity in the period, including ones started before it (`started_before_period`). |
-| Implementations completed | Intents with a `WORKFLOW_COMPLETED` event in the period. A developer's count covers intents they were active on in the period. |
-| `current_status` | The intent's status when the report was generated, not during the period. |
-| `daily`, `weekly` | Every day of the period, and ISO weeks starting on Monday. Edge weeks give their `days_in_period`. |
+| `previously_active`         | Activity before the period but none in it. Counted among roster members, or among all known developers without a roster.                                                                                          |
+| `no_recorded_activity`      | Nothing recorded on `main` up to the end of the period. This doesn't prove the person didn't use AI-DLC.                                                                                                          |
+| Developer `status`          | `active`, `previously_active` or `no_recorded_activity`, by the same rules.                                                                                                                                       |
+| Sessions, milestones        | `SESSION_STARTED` / `SESSION_RESUMED`, workflow start, park, unpark and complete, and stage start and complete events in the period.                                                                              |
+| Implementations worked on   | Intents with any activity in the period, including ones started before it (`started_before_period`).                                                                                                              |
+| Implementations completed   | Intents with a `WORKFLOW_COMPLETED` event in the period. A developer's count covers intents they were active on in the period.                                                                                    |
+| `current_status`            | The intent's status when the report was generated, not during the period.                                                                                                                                         |
+| `daily`, `weekly`           | Every day of the period, and ISO weeks starting on Monday. Edge weeks give their `days_in_period`.                                                                                                                |
 
 Ambiguous and unattributed activity is never counted as a developer. It is reported in
 `project.data_quality`, `project.ambiguous_usage` and `project.unattributed_usage`, and as its own
@@ -350,14 +348,14 @@ Period usage is the **recorded change** in the snapshots, not exactly what was u
 shows up when a stage or workflow completes. `usage: null` means unavailable, never 0. `partial: true`
 comes with one or more flags:
 
-| Flag | Meaning |
-| --- | --- |
-| `usage_pending` | Activity after the file's last snapshot in the period. With no snapshot at all, usage is `null`. |
-| `usage_missing` | A stage or workflow completed in the period without a covering snapshot. The selected workflow total covers stages through its snapshot. A stage snapshot covers completions for that stage through its snapshot. |
-| `baseline_missing` | The opening ledger lacks a snapshot for prior activity that the closing ledger may include. This can happen when one stage has a baseline and the earlier usage for another stage first appears in the period. |
-| `ledger_reset` | A snapshot fell below an earlier one of the same stage or workflow after the baseline, in any counter (input, output, cache read, cache write or cost), even if the token total rose. It isn't reconstructed; usage is `null`. |
-| `usage_decreased` | A reset with no earlier baseline. The latest snapshot is used, as in the lifetime totals. |
-| `inconsistent_snapshots` | A field would be negative, for example when the ledger switches between the stage and workflow totals. Usage is `null`. |
+| Flag                     | Meaning                                                                                                                                                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `usage_pending`          | Activity after the file's last snapshot in the period. With no snapshot at all, usage is `null`.                                                                                                                               |
+| `usage_missing`          | A stage or workflow completed in the period without a covering snapshot. The selected workflow total covers stages through its snapshot. A stage snapshot covers completions for that stage through its snapshot.              |
+| `baseline_missing`       | The opening ledger lacks a snapshot for prior activity that the closing ledger may include. This can happen when one stage has a baseline and the earlier usage for another stage first appears in the period.                 |
+| `ledger_reset`           | A snapshot fell below an earlier one of the same stage or workflow after the baseline, in any counter (input, output, cache read, cache write or cost), even if the token total rose. It isn't reconstructed; usage is `null`. |
+| `usage_decreased`        | A reset with no earlier baseline. The latest snapshot is used, as in the lifetime totals.                                                                                                                                      |
+| `inconsistent_snapshots` | A field would be negative, for example when the ledger switches between the stage and workflow totals. Usage is `null`.                                                                                                        |
 
 Project usage covers implementation audit files only, so it reconciles with the sum of implementations.
 Cost is the change in the priced portion, and `hasUnpriced` carries over from the ledger.
@@ -421,6 +419,7 @@ confidential: its committed audit records contain prompts.
 ## Contributing and releases
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 - **Code layout:** the source lives in small modules under `src/`:
   - `workspace.ts`: sandboxed reads;
   - `audit.ts`: parsing;

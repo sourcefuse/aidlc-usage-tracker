@@ -21,7 +21,7 @@ Include what you found, how to reproduce it, and its impact. We aim to acknowled
 - It reads an allow-list of audit fields (event names, timestamps, stage names and usage numbers).
   Free-text fields, which can contain prompts or client requirements, are never read into the output.
 - Reports contain developer names and email addresses taken from git history. They are uploaded only
-  as workflow artifacts of *your* repository, visible to whoever can read that repository's Actions runs.
+  as workflow artifacts of _your_ repository, visible to whoever can read that repository's Actions runs.
 
 ## Hardening in this repository
 

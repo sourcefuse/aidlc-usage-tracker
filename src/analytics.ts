@@ -635,11 +635,11 @@ function compare(a: string, b: string): number {
 }
 
 function minOf(values: string[]): string | null {
-  return values.length ? values.reduce((a, b) => (b < a ? b : a)) : null;
+  return values.length ? values.reduce((a, b) => (compare(b, a) < 0 ? b : a)) : null;
 }
 
 function maxOf(values: string[]): string | null {
-  return values.length ? values.reduce((a, b) => (b > a ? b : a)) : null;
+  return values.length ? values.reduce((a, b) => (compare(b, a) > 0 ? b : a)) : null;
 }
 
 function sum(values: number[]): number {
