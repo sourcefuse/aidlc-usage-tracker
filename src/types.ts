@@ -49,6 +49,17 @@ export interface RosterMember {
   name: string;
   github: string | null;
   emails: string[];
+  /** Omitted for legacy members whose eligibility is assumed across all dates. */
+  memberships?: MembershipInterval[];
+}
+
+export interface MembershipInterval {
+  role: string;
+  eligible_for_adoption: boolean;
+  /** Inclusive UTC day (`YYYY-MM-DD`). */
+  from: string;
+  /** Exclusive UTC day (`YYYY-MM-DD`), or omitted for ongoing membership. */
+  until?: string;
 }
 
 export type Attribution = "attributed" | "ambiguous" | "unattributed";
@@ -78,7 +89,7 @@ export interface DeveloperReport {
   developer: string;
   github: string | null;
   emails: string[];
-  roster_status: "active" | "inactive_in_period" | "no_usage_recorded" | "unmatched";
+  roster_status: "active" | "inactive_in_period" | "no_usage_recorded" | "former" | "ineligible" | "unmatched";
   first_activity: string | null;
   last_activity: string | null;
   active_days: number;
@@ -110,6 +121,8 @@ export interface Report {
   audit_files: AuditFileReport[];
   /** All-time normalised history, independent of `period`. Added in v0.2; additive. */
   history: History;
+  /** Adoption for the report's UTC date range. Older saved reports may omit it. */
+  adoption?: AdoptionReport;
 }
 
 /**
@@ -143,6 +156,8 @@ export interface HistoryDeveloper {
   github: string | null;
   emails: string[];
   on_roster: boolean;
+  /** Explicit roster history. Absent on legacy roster members and unmatched authors. */
+  memberships?: MembershipInterval[];
   first_activity: string | null;
   last_activity: string | null;
 }
@@ -192,6 +207,42 @@ export interface History {
   events: HistoryEvent[];
   activity_days: HistoryActivityDay[];
   usage_snapshots: HistoryUsageSnapshot[];
+}
+
+export interface AdoptionRate {
+  numerator: number;
+  /** Null when no roster is available, zero when there are no eligible members. */
+  denominator: number | null;
+  percentage: number | null;
+}
+
+/** Historical participation for the part of a UTC week or month that falls in the requested period. */
+export interface AdoptionBucket extends AdoptionRate {
+  from: string;
+  to: string;
+}
+
+export interface AdoptionDeveloper {
+  developer_id: string;
+  classification: "eligible" | "former" | "ineligible" | "unmatched" | "unclassified";
+  membership_source: "explicit" | "assumed" | null;
+  /** Role in effect on the cutoff day when explicitly known. */
+  role: string | null;
+}
+
+export interface AdoptionReport {
+  /** Inclusive UTC days for recent and historical participation. */
+  period: { from: string; to: string };
+  /** Inclusive UTC cutoff for current eligibility and lifetime adoption. Can be after `period.to` for `all`. */
+  as_of: string;
+  eligible_at_cutoff: number | null;
+  lifetime_adoption: AdoptionRate;
+  recent_participation: AdoptionRate;
+  historical_participation: AdoptionRate;
+  weekly: AdoptionBucket[];
+  monthly: AdoptionBucket[];
+  developers: AdoptionDeveloper[];
+  warnings: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -311,15 +362,16 @@ export interface PeriodImplementation {
 }
 
 export interface PeriodProject {
-  /** Roster size; null without a roster. */
+  /** Members eligible at the cutoff (all of a legacy roster); null without a roster. */
   team_size: number | null;
   /** Attributed developers (on the roster or not) with activity in the period. */
   active_developers: number;
   active_on_roster: number | null;
   active_not_on_roster: number;
-  /** `active_on_roster / team_size` as a percentage; null without a roster or with an empty one. */
+  /** Same as `adoption.recent_participation.percentage`. */
   adoption_pct: number | null;
-  /** Counted among roster members when a roster is configured, otherwise among all known developers. */
+  adoption: AdoptionReport;
+  /** Counted among members eligible at the cutoff when a roster is configured, otherwise among all known developers. */
   previously_active: number;
   no_recorded_activity: number;
   events: number;

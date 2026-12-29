@@ -1,10 +1,11 @@
 // Copyright (c) 2026 SourceFuse
 // SPDX-License-Identifier: MIT
 
-/** Command-line entry point: `node src/cli.ts --repo <path> [--since 30d] [--roster file] [--out dir]`. */
+/** Command-line entry point: `node src/cli.ts --repo <path> [--since 30d] [--until date] [--roster file] [--out dir]`. */
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { isCalendarDay } from "./dates.ts";
 import { parseRoster } from "./identity.ts";
 import { renderCsvs, writeReportFiles } from "./output.ts";
 import { buildReport } from "./report.ts";
@@ -20,6 +21,7 @@ Reads committed AWS AI-DLC audit records and writes usage-report.json plus CSV r
 Options:
   --repo <path>     AI-DLC repository to read (default: current directory)
   --since <value>   Activity period start: "<n>d" or an ISO date (default: 30d)
+  --until <date>    Last UTC day of the period, YYYY-MM-DD (default: now); "<n>d" counts back from it
   --roster <file>   Team roster JSON (default: <repo>/.aidlc-usage/team.json if present)
   --out <dir>       Output directory (default: ./aidlc-usage-report); must be outside <repo>/aidlc
   -h, --help        Show this help
@@ -33,6 +35,13 @@ export function parseSince(value: string, until: Date): Date {
     throw new Error(`Invalid --since value: ${value} (use e.g. 30d or 2026-01-31)`);
   }
   return date;
+}
+
+/** The end of the given UTC day, or `now` when that day is today. */
+export function parseUntil(value: string, now: Date): Date {
+  if (!isCalendarDay(value)) throw new Error(`Invalid --until value: ${value} (use a date such as 2026-01-31)`);
+  if (value > now.toISOString().slice(0, 10)) throw new Error(`--until ${value} is in the future.`);
+  return new Date(Math.min(Date.parse(`${value}T23:59:59.999Z`), now.getTime()));
 }
 
 function loadRoster(workspace: AidlcWorkspace, explicit: string | undefined): RosterMember[] | null {
@@ -50,6 +59,7 @@ export function main(argv: string[], now: Date = new Date()): number {
     options: {
       repo: { type: "string", default: "." },
       since: { type: "string", default: "30d" },
+      until: { type: "string" },
       roster: { type: "string" },
       out: { type: "string", default: "aidlc-usage-report" },
       help: { type: "boolean", short: "h", default: false },
@@ -61,13 +71,17 @@ export function main(argv: string[], now: Date = new Date()): number {
     return 0;
   }
 
+  const until = values.until === undefined ? now : parseUntil(values.until, now);
+  const since = parseSince(values.since, until);
+  if (values.until !== undefined && since > until) {
+    throw new Error(`--since ${values.since} is after --until ${values.until}.`);
+  }
   const workspace = AidlcWorkspace.open(values.repo);
   const out = resolve(values.out);
   if (workspace.isInsideAidlcData(out)) throw new Error("--out must not be inside the repository's aidlc/ directory.");
 
   const roster = loadRoster(workspace, values.roster);
-  const report = buildReport(workspace, { since: parseSince(values.since, now), until: now, roster });
-  if (!roster) report.warnings.push("No roster found; members without activity cannot be listed.");
+  const report = buildReport(workspace, { since, until, roster, generatedAt: now });
   writeReportFiles(out, renderCsvs(report));
 
   for (const w of report.warnings) process.stderr.write(`warning: ${w}\n`);

@@ -16,6 +16,7 @@ import {
   normaliseIdentity,
   parseAuditShard,
   parseSince,
+  parseUntil,
   type Report,
   type RosterMember,
   renderCsvs,
@@ -204,6 +205,16 @@ describe("identity and CSV safety", () => {
     assert.equal(parseSince("30d", UNTIL).toISOString(), "2026-01-30T00:00:00.000Z");
     assert.equal(parseSince("2026-01-15", UNTIL).toISOString(), "2026-01-15T00:00:00.000Z");
     assert.throws(() => parseSince("yesterday", UNTIL));
+  });
+
+  it("parses --until as a whole UTC day that is not in the future", () => {
+    const now = new Date("2026-03-01T12:00:00Z");
+    assert.equal(parseUntil("2026-02-15", now).toISOString(), "2026-02-15T23:59:59.999Z");
+    assert.equal(parseUntil("2026-03-01", now).toISOString(), now.toISOString());
+    assert.throws(() => parseUntil("2026-03-02", now), /in the future/);
+    for (const bad of ["2026-02-30", "30d", "2026-02-15T10:00:00Z"]) {
+      assert.throws(() => parseUntil(bad, now), /Invalid --until/);
+    }
   });
 });
 
