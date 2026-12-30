@@ -276,8 +276,11 @@ export function parseRequirementsTraceability(content: string): RequirementCount
   return counts;
 }
 
+// These run on untrusted documents of up to 2 MB, so each must stay linear: whole tokens are matched
+// first and checked separately, rather than with lookaheads or lazy spans that rescan the input.
 /** An id that opens a heading, a list item or a table row defines a requirement. */
-const REQUIREMENT_DEFINITION = /^\s*(?:#{2,6}\s+|[-*]\s+|\|\s*)[*`]*(N?FR-?\d+(?:\.\d+)?)(?![\w.]*\w)/;
+const REQUIREMENT_DEFINITION = /^\s*(?:#{2,6}\s+|[-*]\s+|\|\s*)[*`]*(N?FR-?\d[\w.]*)/;
+const REQUIREMENT_ID = /^N?FR-?\d+(?:\.\d+)?$/;
 /** Anything that looks like a requirement id, including forms this parser doesn't support. */
 const REQUIREMENT_MENTION = /\bN?FR(?:-?\d|-[A-Z]+-?\d)[\w.]*/g;
 
@@ -296,9 +299,9 @@ export function parseRequirementsMarkdown(content: string): RequirementCounts | 
       continue;
     }
     if (fenced) continue;
-    for (const [id] of line.matchAll(REQUIREMENT_MENTION)) mentioned.add(id.replace(/\.+$/, ""));
-    const definition = REQUIREMENT_DEFINITION.exec(line);
-    if (definition) defined.add(definition[1]);
+    for (const [id] of line.matchAll(REQUIREMENT_MENTION)) mentioned.add(trimDots(id));
+    const definition = trimDots(REQUIREMENT_DEFINITION.exec(line)?.[1] ?? "");
+    if (REQUIREMENT_ID.test(definition)) defined.add(definition);
   }
   if (fenced || defined.size === 0 || [...mentioned].some((id) => !defined.has(id))) return null;
   const roots = new Set([...defined].map((id) => id.replace(/\.\d+$/, "")));
@@ -306,10 +309,32 @@ export function parseRequirementsMarkdown(content: string): RequirementCounts | 
   return { functional: functional || null, nonFunctional: roots.size - functional || null };
 }
 
+/** Drops the full stops that end a sentence rather than an id. */
+function trimDots(token: string): string {
+  let end = token.length;
+  while (token[end - 1] === ".") end--;
+  return token.slice(0, end);
+}
+
+/** The lines of each closed fenced `yaml` block. */
+function yamlBlocks(content: string): string[][] {
+  const blocks: string[][] = [];
+  let open: { yaml: boolean; lines: string[] } | null = null;
+  for (const line of content.split(/\r?\n/)) {
+    if (!open) {
+      if (line.startsWith("```")) open = { yaml: /^```ya?ml[ \t]*$/.test(line), lines: [] };
+    } else if (/^```[ \t]*$/.test(line)) {
+      if (open.yaml) blocks.push(open.lines);
+      open = null;
+    } else open.lines.push(line);
+  }
+  return blocks;
+}
+
 /** Number of units in the required `units:` YAML block of `unit-of-work-dependency.md`. */
 export function parseUnitCount(content: string): number | null {
-  const blocks = [...content.replace(/\r\n/g, "\n").matchAll(/^```ya?ml[ \t]*\n([\s\S]*?)^```[ \t]*$/gm)]
-    .map((m) => m[1].split("\n").filter((line) => line.trim() !== "" && !line.trimStart().startsWith("#")))
+  const blocks = yamlBlocks(content)
+    .map((lines) => lines.filter((line) => line.trim() !== "" && !line.trimStart().startsWith("#")))
     .filter((lines) => lines[0]?.trimEnd() === "units:");
   if (blocks.length !== 1) return null;
   const lines = blocks[0].slice(1);

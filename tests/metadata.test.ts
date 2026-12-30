@@ -272,6 +272,19 @@ describe("native artifacts", () => {
     assert.equal(parseUnitCount(UNITS.replace("- name: u2-ui", "- kind: ui")), null, "unsupported layout");
   });
 
+  it("ignores units shown in other or unclosed code blocks", () => {
+    assert.equal(parseUnitCount(`\`\`\`text\nunits:\n  - name: x\n\`\`\`\n${UNITS}`), 2);
+    assert.equal(parseUnitCount("```yaml\nunits:\n  - name: x\n"), null);
+  });
+
+  it("parses hostile documents in linear time (no ReDoS)", () => {
+    const start = performance.now();
+    assert.equal(parseRequirementsMarkdown(`- FR1${".".repeat(1_000_000)}x`), null);
+    assert.equal(parseRequirementsMarkdown(`- FR${"1".repeat(1_000_000)}z`), null);
+    assert.equal(parseUnitCount("```yaml\nunits:\n".repeat(60_000)), null);
+    assert.ok(performance.now() - start < 2000);
+  });
+
   it("reads modified repositories only when every path can be placed", () => {
     const a = manifest({ repo: "ui", path: "a.ts" });
     assert.deepEqual(parseSourceManifests([a, manifest({ repo: "api", path: "b.ts" })], null), ["api", "ui"]);
