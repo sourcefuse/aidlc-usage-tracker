@@ -38,8 +38,10 @@ in that file. The tracker:
 - **Sums audit files per intent.** Each audit file comes from a separate, non-overlapping local ledger.
 - **Attributes each file to its git author** (`git log --no-merges`). Squash merges credit the PR author,
   and with merge commits the merger is never credited.
-- **Reads only an allow-list of fields:** event, timestamp, stage and usage numbers. Free-text fields can
-  contain prompts or client requirements and are never read.
+- **Reads only an allow-list of fields:** event, timestamp, stage, usage numbers, and scope, repository and
+  mode names. Free-text audit fields can contain prompts or client requirements and are never read.
+- **Describes the work where it can.** Scope, requirement counts and repositories come from AI-DLC's own
+  files. An optional file adds tickets, work type and more. See [Intent metadata](#intent-metadata).
 
 ## Setup
 
@@ -68,6 +70,10 @@ on:
     paths:
       - "aidlc/spaces/*/intents/intents.json"
       - "aidlc/spaces/*/intents/**/audit/*.md" # intent-level and space-level audit files
+      - "aidlc/spaces/*/intents/*/intent-metadata.json"
+      - "aidlc/spaces/*/intents/*/inception/requirements-analysis/*"
+      - "aidlc/spaces/*/intents/*/inception/units-generation/unit-of-work-dependency.md"
+      - "aidlc/spaces/*/intents/*/construction/*/code-generation/source-manifest.json"
       - ".aidlc-usage/team.json"
   workflow_dispatch:
   # Optional weekly snapshot, e.g. for a Monday review:
@@ -100,8 +106,9 @@ jobs:
 Points to note:
 
 - **When it runs:** when a file the report reads changes on `main`, or on demand. Those files are the
-  intent registry, the AI-DLC audit files and the roster. Changes to the knowledge base, codekb, memory or
-  stage artifacts don't trigger a run, because they never change the report. If you pass a custom
+  intent registry, the AI-DLC audit files, the [intent metadata](#intent-metadata) sources and the roster.
+  Changes to the knowledge base, codekb, memory or other stage artifacts don't trigger a run, because they
+  never change the report. If you pass a custom
   `roster` path, add it to `paths`.
 - **Weekly snapshot (optional):** activity columns such as `active_days` and `roster_status` cover the
   period ending when the report ran. In weeks with no merges, the latest report stays as of the last
@@ -167,6 +174,9 @@ If you'd rather receive every v0 release automatically without review, use
 `sourcefuse/aidlc-usage-tracker@v0` instead of the SHA. It's convenient, but it trusts every future v0
 release unseen.
 
+Optionally, add tickets, titles and work types to your reports with
+[intent metadata](docs/intent-metadata.md). Nothing depends on it, so you can start any time.
+
 ### Step 4: Run it and check the output
 
 1. Go to **Actions → AI-DLC usage report → Run workflow**.
@@ -175,7 +185,7 @@ release unseen.
    - everyone on the roster appears;
    - no one is `unmatched` (if someone is, add their email to the roster);
    - the run log shows no `warning:` lines, except the one about assumed membership if some roster entries
-     have no `memberships`.
+     have no `memberships`, and the one listing intents that aren't in `intents.json` if you have any.
 
 ### Troubleshooting
 
@@ -201,15 +211,16 @@ release unseen.
 
 ## Action inputs and outputs
 
-| Input             | Default                                    | Description                                                        |
-| ----------------- | ------------------------------------------ | ------------------------------------------------------------------ |
-| `path`            | `.`                                        | Checked-out AI-DLC repository.                                     |
-| `since`           | `30d`                                      | Start of the activity period: `<n>d` or an ISO date.               |
-| `roster`          | `<path>/.aidlc-usage/team.json` if present | Team roster JSON.                                                  |
-| `output-dir`      | `$RUNNER_TEMP/aidlc-usage-report`          | Report directory, outside the checkout.                            |
-| `upload-artifact` | `true`                                     | Upload the reports as an artifact.                                 |
-| `artifact-name`   | `aidlc-usage-report`                       | Artifact name.                                                     |
-| `retention-days`  | `90`                                       | Artifact retention, subject to repository and organisation limits. |
+| Input               | Default                                    | Description                                                        |
+| ------------------- | ------------------------------------------ | ------------------------------------------------------------------ |
+| `path`              | `.`                                        | Checked-out AI-DLC repository.                                     |
+| `since`             | `30d`                                      | Start of the activity period: `<n>d` or an ISO date.               |
+| `roster`            | `<path>/.aidlc-usage/team.json` if present | Team roster JSON.                                                  |
+| `include-summaries` | `false`                                    | Include free-text summaries from `intent-metadata.json`.           |
+| `output-dir`        | `$RUNNER_TEMP/aidlc-usage-report`          | Report directory, outside the checkout.                            |
+| `upload-artifact`   | `true`                                     | Upload the reports as an artifact.                                 |
+| `artifact-name`     | `aidlc-usage-report`                       | Artifact name.                                                     |
+| `retention-days`    | `90`                                       | Artifact retention, subject to repository and organisation limits. |
 
 Output: `report-dir`, the directory holding the reports.
 
@@ -241,6 +252,8 @@ All costs are AI-DLC's **estimates at list price**, not your bill. Missing value
 - **`unstaged_tokens`** is usage recorded outside any stage.
 - **`flags`** can contain:
   - `unregistered`: missing from `intents.json`;
+  - `metadata_only`: in `intents.json` but without audit files on `main`. Usage, dates and contributors are
+    blank. Filter these rows out when counting intents with recorded activity;
   - `reopened`;
   - `usage_decreased`: a local ledger was reset; the latest value is used;
   - `discrepancy`.
@@ -283,6 +296,7 @@ any existing field, and the CSVs are unchanged. Every developer object also gain
 | `developers[]`                    | Everyone in `developers`, including roster members with no recorded usage: `developer_id`, `developer`, `github`, `emails`, `on_roster`, `first_activity`, `last_activity`.                                             |
 | `events[]`                        | Every session (`SESSION_STARTED`, `SESSION_RESUMED`), stage (`STAGE_STARTED`, `STAGE_COMPLETED`) and workflow (`WORKFLOW_STARTED` / `_PARKED` / `_UNPARKED` / `_COMPLETED`) event: `at`, `event`, `stage`, `stage_key`. |
 | `activity_days[]`                 | One row per audit file and UTC day, counting **every** event type: `day`, `events`, `first_at`, `last_at`. Use it for adoption ("any recorded AI-DLC activity").                                                        |
+| `metadata_events[]`               | Dated changes to an intent's `scope`, `usage_mode` and `repos_in_scope`: `at`, `field`, `value` and where they were recorded.                                                                                           |
 | `usage_snapshots[]`               | Every cumulative usage snapshot as recorded, repeats included: `at`, `scope` (`stage` / `workflow`), `stage`, `stage_key` and `usage` (tokens, `costUsd`, `hasUnpriced`).                                               |
 
 Developer rows include `memberships` when explicitly configured in the roster.
@@ -326,6 +340,97 @@ ledger was reset.
 Timestamps are UTC. A row with no recorded activity in a range means **no recorded usage** on `main`, not
 that the person didn't use AI-DLC. Free-text audit fields are never included, and stage names that aren't
 plain identifiers are left blank.
+
+## Intent metadata
+
+`intents[].metadata` in `usage-report.json` says what each intent was about. It needs no setup: fields that
+AI-DLC records in a reliable structure are read from there, and the rest are `unknown`. To fill the gaps,
+add an optional `intent-metadata.json` to the intent's directory. The CSVs have no metadata columns.
+
+### Fields and native sources
+
+| Field                                                                                   | Native source, without `intent-metadata.json`                                                                                                    |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `scope`                                                                                 | `intents.json`, then `WORKFLOW_STARTED` / `SCOPE_CHANGED` audit events                                                                           |
+| `repos_in_scope` (planned)                                                              | `intents.json`, then `WORKFLOW_STARTED` / `INTENT_REPOS_CHANGED` audit events                                                                    |
+| `usage_mode` (`autonomous` / `gated`)                                                   | The latest `AUTONOMY_MODE_SET` audit event                                                                                                       |
+| `functional_requirements`, `non_functional_requirements`                                | `requirements-analysis/traceability.json`, otherwise the `FR{n}` / `NFR{n}` ids that open a heading, list item or table row in `requirements.md` |
+| `units_planned`                                                                         | The `units:` YAML block in `units-generation/unit-of-work-dependency.md`                                                                         |
+| `repos_modified` (observed)                                                             | Each unit's `code-generation/source-manifest.json`. Units without one aren't covered, so treat it as a minimum                                   |
+| `title`, `summary`, `requirements_summary`, `tickets`, `initiative`, `parent_intent_id` | None. AI-DLC keeps these only in prompts and prose, which are never read                                                                         |
+| `work_type`, `outcome_type`, `workflow`                                                 | None. A scope name isn't a work type, so none is derived from it                                                                                 |
+| `units_completed`, `services`, `api_changes`, `schema_changes`                          | None                                                                                                                                             |
+
+These layouts were checked against AI-DLC v2.10.0 to v2.12.0. `traceability.json` for requirements is
+present from v2.11.5; it isn't in v2.11.1.
+
+Requirement counts cover top-level requirements only: `FR1.2` is part of `FR1`. If `requirements.md` mentions
+an id it doesn't define in a recognised place, or uses another numbering form, the count is `unknown`
+rather than a guess. Counts and scope indicators are context, not a measure of complexity or productivity.
+
+### How to read a field
+
+Every field has a `value`, a `status` and a `source` (`kind`, `path` and `evidence_at`, the event time or the
+file's last commit):
+
+| `status`      | Meaning                                                                                         |
+| ------------- | ----------------------------------------------------------------------------------------------- |
+| `known`       | A valid value was found. An empty list, such as `tickets: []`, is a recorded "none".            |
+| `unknown`     | No supported source has it. This never means zero or none.                                      |
+| `invalid`     | `intent-metadata.json` has an invalid value and there is no native one.                         |
+| `conflicting` | Sources disagree. `value` comes from the preferred source, and `alternatives` lists the others. |
+
+**Precedence:** a valid value in `intent-metadata.json`, then the native sources in the order above.
+`issues` lists problems as codes, such as `conflict:scope`, `invalid_field:title` or `requirements_not_countable`.
+`metadata_coverage` counts each status per field across all intents. It also counts completed intents with
+and without a recorded completion time. Undated ones are only in this lifetime figure, never in a period.
+
+### `intent-metadata.json`
+
+The file and every key in it are optional, and a missing or invalid one never fails the report. A complete file
+can be as small as this:
+
+```json
+{ "title": "Bulk export for invoices", "tickets": ["PROJ-101", "PROJ-102"], "work_type": "feature" }
+```
+
+**[Adding intent metadata](docs/intent-metadata.md)** is the guide for teams and tool authors: where the file goes,
+every key, ways to generate it, and what happens when something is missing or wrong. The contract is
+[`schemas/intent-metadata.v1.schema.json`](schemas/intent-metadata.v1.schema.json), with a
+[full](examples/intent-metadata.json) and a [minimal](examples/intent-metadata.minimal.json) example.
+
+The same intent, without and with that file:
+
+```jsonc
+// without
+"scope": { "value": "feature", "status": "known", "source": { "kind": "registry", … } },
+"tickets": { "value": null, "status": "unknown", "source": null },
+"work_type": { "value": null, "status": "unknown", "source": null }
+
+// with
+"scope": { "value": "feature", "status": "known", "source": { "kind": "registry", … } },
+"tickets": { "value": [{ "id": "PROJ-101", "namespace": null }, { "id": "PROJ-102", "namespace": null }],
+             "status": "known", "source": { "kind": "metadata_file", … } },
+"work_type": { "value": "feature", "status": "known", "source": { "kind": "metadata_file", … } }
+```
+
+### Privacy
+
+- **Titles and initiative names are shown** (up to 120 characters). Don't put anything in them that a report's
+  readers shouldn't see.
+- **Summaries are left out by default.** `summary` and `requirements_summary` then have `withheld: true` and no
+  value. Pass `--include-summaries`, or set the Action's `include-summaries` input, to include them.
+- Requirement text, prompts and file paths from manifests are never exported.
+
+### Metadata for a period
+
+`implementations[].metadata` from [`generatePeriodReport`](#period-analytics) adds a `timing` to each field:
+
+- `as_of_cutoff`: the evidence existed by the end of the period. Scope, repositories and mode use the audit
+  event in force at that time.
+- `current_only`: this is today's value. Its evidence is later than the period or has no date, so don't
+  present it as what was known then. A file counts from its last commit, so any later edit makes all the
+  values that come from it `current_only`.
 
 ## Period analytics
 
@@ -466,11 +571,14 @@ rather than failing silently. Please open an issue.
 The reporter treats the repository it reads as untrusted input.
 
 - **Allow-listed reads only.** It reads only `aidlc/spaces/<space>/intents/intents.json`,
-  `…/intents/audit/*.md`, `…/intents/<intent>/audit/*.md` and `.aidlc-usage/team.json`.
+  `…/intents/audit/*.md`, `…/intents/<intent>/audit/*.md`, the [intent metadata](#fields-and-native-sources)
+  files and `.aidlc-usage/team.json`.
 - **No symlinks or odd names.** Symbolic links are never followed, at any level. Hidden or unusual
   file names are ignored.
 - **Size and count limits.** File sizes and counts are capped.
-- **Free text is never read.** Only an allow-list of fields is parsed out of each audit block.
+- **Free text is not exported.** Only an allow-list of fields is parsed out of each audit block, and only ids
+  are taken from requirements. The one exception is text written for reports in `intent-metadata.json`; see
+  [Privacy](#privacy).
 - **Safe git calls.** git runs without a shell, with fixed arguments, a literal pathspec, and no pager or
   diff drivers.
 - **Safe writes.** Output goes only to the four report files. They are created through `O_NOFOLLOW`
@@ -491,6 +599,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Code layout:** the source lives in small modules under `src/`:
   - `workspace.ts`: sandboxed reads;
   - `audit.ts`: parsing;
+  - `metadata.ts`: intent metadata;
   - `accounting.ts`: the accounting rules;
   - `git.ts`: attribution;
   - `report.ts`: assembling the report;

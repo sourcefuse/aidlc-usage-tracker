@@ -21,6 +21,8 @@ Source layout:
 | ---------------------------- | ------------------------------------------------------------------------------------------------- |
 | `src/workspace.ts`           | The **only** code that reads the repository: allow-listed paths, no symlinks, size and count caps |
 | `src/audit.ts`               | Parses audit blocks; reads allow-listed fields only                                               |
+| `src/metadata.ts`            | Validates `intent-metadata.json`, reads native artifacts, merges fields; no Node.js imports       |
+| `schemas/`                   | Published JSON Schemas. `metadata.ts` implements the same rules by hand; change both together     |
 | `src/accounting.ts`          | Latest-snapshot accounting per audit file                                                         |
 | `src/git.ts`                 | Read-only, shell-free `git log` for attribution                                                   |
 | `src/identity.ts`            | Identity normalisation and roster validation                                                      |

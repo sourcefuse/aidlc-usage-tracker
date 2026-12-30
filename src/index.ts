@@ -7,6 +7,7 @@ export { generatePeriodReport, type PeriodOptions, type PeriodReportInput, resol
 export { parseAuditShard } from "./audit.ts";
 export { main, parseSince, parseUntil } from "./cli.ts";
 export { normaliseIdentity, parseRoster } from "./identity.ts";
+export { buildIntentMetadata, METADATA_SCHEMA_VERSION, metadataAt, parseMetadataFile } from "./metadata.ts";
 export { csvCell, renderCsvs, writeReportFiles } from "./output.ts";
 export { AIDLC_COMPATIBILITY, AMBIGUOUS, buildReport, SCHEMA_VERSION, UNATTRIBUTED } from "./report.ts";
 export type * from "./types.ts";

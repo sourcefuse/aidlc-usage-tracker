@@ -15,6 +15,7 @@
  */
 import { accountShard, addUsage } from "./accounting.ts";
 import { isCalendarDay } from "./dates.ts";
+import { metadataAt } from "./metadata.ts";
 import type {
   AdoptionBucket,
   AdoptionDeveloper,
@@ -217,6 +218,13 @@ export function generatePeriodReport(
           .map((o) => ({ ...o.owner, events: o.events, usage: usageOf(o.files) })),
         lifetime_usage: meta?.usage ?? null,
         lifetime_usage_partial: meta?.usage_partial ?? false,
+        metadata: meta?.metadata
+          ? metadataAt(
+              meta.metadata,
+              (h.metadata_events ?? []).filter((e) => e.space === space && e.intent_dir === dir),
+              end,
+            )
+          : null,
       };
     });
 

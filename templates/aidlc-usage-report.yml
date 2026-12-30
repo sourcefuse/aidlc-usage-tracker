@@ -5,13 +5,17 @@ name: AI-DLC usage report
 
 on:
   # Report whenever something the report reads lands on main: the intent registry, AI-DLC
-  # audit files (intent-level and space-level) or the roster. Knowledge base, codekb, memory
-  # and stage artifacts never change the report, so they don't trigger it.
+  # audit files (intent-level and space-level), the intent metadata sources or the roster.
+  # Knowledge base, codekb, memory and other stage artifacts never change the report.
   push:
     branches: [main]
     paths:
       - "aidlc/spaces/*/intents/intents.json"
       - "aidlc/spaces/*/intents/**/audit/*.md"
+      - "aidlc/spaces/*/intents/*/intent-metadata.json"
+      - "aidlc/spaces/*/intents/*/inception/requirements-analysis/*"
+      - "aidlc/spaces/*/intents/*/inception/units-generation/unit-of-work-dependency.md"
+      - "aidlc/spaces/*/intents/*/construction/*/code-generation/source-manifest.json"
       - ".aidlc-usage/team.json"
   # Run on demand from the Actions tab.
   workflow_dispatch:
@@ -43,4 +47,5 @@ jobs:
         with:
           since: 30d
           # roster: .aidlc-usage/team.json   # default location; see examples/team.json
+          # include-summaries: "true"         # free text from intent-metadata.json; off by default
           # retention-days: "90"

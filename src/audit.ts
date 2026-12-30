@@ -8,6 +8,7 @@
  * allow-listed fields below are ever read: free-text fields (Request, Details, Reason,
  * Person Reply, Feedback, ...) can contain prompts or client data and are ignored.
  */
+import { parseIdentifier, parseIdentifiers, USAGE_MODES } from "./metadata.ts";
 import type { AuditEvent, Usage } from "./types.ts";
 
 const ALLOWED_FIELDS = new Set([
@@ -21,6 +22,11 @@ const ALLOWED_FIELDS = new Set([
   "Cost USD",
   "By Model",
   "Tokens By Model",
+  "Scope",
+  "New Scope",
+  "New scope",
+  "Repos",
+  "Mode",
 ]);
 
 const FIELD_LINE = /^\*\*([^*\n]+)\*\*:[ \t]?(.*)$/;
@@ -50,10 +56,32 @@ export function parseAuditShard(text: string): AuditEvent[] {
       timestamp: new Date(timestamp).toISOString(),
       stage: fields.get("Stage") || null,
       usage: parseUsage(fields),
+      ...parseMetadataChange(event, fields),
       index: events.length,
     });
   }
   return events;
+}
+
+/** Scope, repository and mode changes, kept only for the events that define them and only as plain identifiers. */
+function parseMetadataChange(
+  event: string,
+  fields: Map<string, string>,
+): Pick<AuditEvent, "scope" | "repos" | "usageMode"> {
+  const change: Pick<AuditEvent, "scope" | "repos" | "usageMode"> = {};
+  if (event === "WORKFLOW_STARTED") change.scope = parseIdentifier(fields.get("Scope"));
+  if (event === "SCOPE_CHANGED") change.scope = parseIdentifier(fields.get("New Scope") ?? fields.get("New scope"));
+  if (event === "WORKFLOW_STARTED" || event === "INTENT_REPOS_CHANGED") {
+    change.repos = parseIdentifiers(
+      fields
+        .get("Repos")
+        ?.split(",")
+        .map((r) => r.trim()),
+    );
+  }
+  if (event === "AUTONOMY_MODE_SET") change.usageMode = USAGE_MODES.find((m) => m === fields.get("Mode"));
+  for (const key of ["scope", "repos", "usageMode"] as const) if (change[key] === undefined) delete change[key];
+  return change;
 }
 
 function parseUsage(fields: Map<string, string>): Usage | null {

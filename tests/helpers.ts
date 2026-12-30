@@ -65,7 +65,7 @@ export class TestRepo {
     this.git(["init", "-q", "-b", "main"]);
   }
 
-  git(args: string[], author: Person = LEAD, committer: Person = author): string {
+  git(args: string[], author: Person = LEAD, committer: Person = author, date?: string): string {
     return execFileSync("git", ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], {
       cwd: this.dir,
       encoding: "utf8",
@@ -77,6 +77,7 @@ export class TestRepo {
         GIT_AUTHOR_EMAIL: author.email,
         GIT_COMMITTER_NAME: committer.name,
         GIT_COMMITTER_EMAIL: committer.email,
+        ...(date ? { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } : {}),
       },
     });
   }
@@ -88,10 +89,10 @@ export class TestRepo {
     return this;
   }
 
-  /** Commits everything as `author`; `committer` defaults to the author. */
-  commit(author: Person, message: string, committer: Person = author): this {
+  /** Commits everything as `author`; `committer` defaults to the author and `date` to now. */
+  commit(author: Person, message: string, committer: Person = author, date?: string): this {
     this.git(["add", "-A"], author, committer);
-    this.git(["commit", "-q", "-m", message], author, committer);
+    this.git(["commit", "-q", "-m", message], author, committer, date);
     return this;
   }
 
@@ -109,5 +110,6 @@ export class TestRepo {
 
 export const intentAudit = (intent: string, file: string) => `aidlc/spaces/default/intents/${intent}/audit/${file}`;
 export const spaceAudit = (file: string) => `aidlc/spaces/default/intents/audit/${file}`;
-export const registry = (rows: { uuid: string; slug: string; dirName: string; status: string }[]) =>
-  `${JSON.stringify(rows, null, 2)}\n`;
+export const registry = (
+  rows: { uuid: string; slug: string; dirName: string; status: string; scope?: string; repos?: string[] }[],
+) => `${JSON.stringify(rows, null, 2)}\n`;

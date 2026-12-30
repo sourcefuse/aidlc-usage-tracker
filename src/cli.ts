@@ -24,6 +24,8 @@ Options:
   --until <date>    Last UTC day of the period, YYYY-MM-DD (default: now); "<n>d" counts back from it
   --roster <file>   Team roster JSON (default: <repo>/.aidlc-usage/team.json if present)
   --out <dir>       Output directory (default: ./aidlc-usage-report); must be outside <repo>/aidlc
+  --include-summaries
+                    Include free-text summaries from intent-metadata.json (left out by default)
   -h, --help        Show this help
 `;
 
@@ -62,6 +64,7 @@ export function main(argv: string[], now: Date = new Date()): number {
       until: { type: "string" },
       roster: { type: "string" },
       out: { type: "string", default: "aidlc-usage-report" },
+      "include-summaries": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
     strict: true,
@@ -81,7 +84,13 @@ export function main(argv: string[], now: Date = new Date()): number {
   if (workspace.isInsideAidlcData(out)) throw new Error("--out must not be inside the repository's aidlc/ directory.");
 
   const roster = loadRoster(workspace, values.roster);
-  const report = buildReport(workspace, { since, until, roster, generatedAt: now });
+  const report = buildReport(workspace, {
+    since,
+    until,
+    roster,
+    generatedAt: now,
+    includeSummaries: values["include-summaries"],
+  });
   writeReportFiles(out, renderCsvs(report));
 
   for (const w of report.warnings) process.stderr.write(`warning: ${w}\n`);

@@ -5,8 +5,9 @@
 import { accountShard, addUsage, byTime } from "./accounting.ts";
 import { calculateAdoption } from "./analytics.ts";
 import { parseAuditShard } from "./audit.ts";
-import { readGitInfo } from "./git.ts";
+import { type GitInfo, readGitInfo } from "./git.ts";
 import { findRosterMember, rosterLogin, validateRosterMemberships } from "./identity.ts";
+import { buildIntentMetadata, metadataCoverage } from "./metadata.ts";
 import type {
   Attribution,
   AuditEvent,
@@ -15,6 +16,7 @@ import type {
   HistoryActivityDay,
   HistoryEvent,
   HistoryLocation,
+  HistoryMetadataEvent,
   HistoryOwner,
   HistoryUsageSnapshot,
   Identity,
@@ -25,7 +27,7 @@ import type {
   ShardAccount,
   Usage,
 } from "./types.ts";
-import type { AidlcWorkspace } from "./workspace.ts";
+import { type AidlcWorkspace, type IntentFile, isIntentDirName } from "./workspace.ts";
 
 export const SCHEMA_VERSION = 1;
 export const AIDLC_COMPATIBILITY = { records_tested: "2.10.0", format_checked: "2.11.1" };
@@ -38,6 +40,8 @@ export interface ReportOptions {
   roster: RosterMember[] | null;
   /** When the report was produced; defaults to `until`. */
   generatedAt?: Date;
+  /** Include the free-text summaries of `intent-metadata.json`; they are left out by default. */
+  includeSummaries?: boolean;
 }
 
 /** One audit file with its parsed events, accounting and git attribution. Exported for tests. */
@@ -55,6 +59,9 @@ interface RegistryRow {
   uuid: string | null;
   slug: string | null;
   status: string | null;
+  /** Validated when metadata is built. */
+  scope: unknown;
+  repos: unknown;
 }
 
 const LIFECYCLE_EVENTS = new Set([
@@ -97,8 +104,6 @@ export function buildReport(workspace: AidlcWorkspace, options: ReportOptions): 
       });
     }
   }
-  warnings.push(...workspace.warnings);
-
   const people = new People(options.roster);
   const bucketOf = (s: Shard) =>
     s.attribution === "attributed"
@@ -108,9 +113,20 @@ export function buildReport(workspace: AidlcWorkspace, options: ReportOptions): 
         : UNATTRIBUTED;
 
   const { intents, statusByKey } = buildIntents(shards, registries, bucketOf, (b) => people.label(b));
+  intents.push(...registryOnlyIntents(intents, registries, warnings));
+  intents.sort((a, b) => `${a.space}/${a.dir_name}`.localeCompare(`${b.space}/${b.dir_name}`));
+  const unregistered = intents.filter((i) => !i.registered).map((i) => `${i.space}/${i.dir_name}`);
+  if (unregistered.length > 0) {
+    warnings.push(
+      `${unregistered.length} intents have audit files but are not in intents.json: ${unregistered.join(", ")}.`,
+    );
+  }
   const developers = buildDevelopers(shards, people, statusByKey, options);
   // Built last so People resolves identities in the same order as before history existed.
   const history = buildHistory(shards, people, registries, developers, options.roster !== null);
+  attachMetadata(workspace, intents, registries, history, git, options.includeSummaries ?? false);
+  // After every read, so that files skipped while reading metadata are listed too.
+  warnings.push(...workspace.warnings);
   const since = options.since.toISOString();
   const until = options.until.toISOString();
   const adoption = calculateAdoption(history, { from: since.slice(0, 10), to: until.slice(0, 10) });
@@ -144,7 +160,90 @@ export function buildReport(workspace: AidlcWorkspace, options: ReportOptions): 
     })),
     history,
     adoption,
+    metadata_coverage: metadataCoverage(intents),
   };
+}
+
+/** Registered intents without audit files: listed with what the registry says and no usage. */
+function registryOnlyIntents(
+  audited: IntentReport[],
+  registries: Map<string, Map<string, RegistryRow>>,
+  warnings: string[],
+): IntentReport[] {
+  const known = new Set(audited.map((i) => `${i.space}/${i.dir_name}`));
+  const out: IntentReport[] = [];
+  for (const [space, rows] of registries) {
+    let unusable = 0;
+    for (const [dirName, row] of rows) {
+      if (known.has(`${space}/${dirName}`)) continue;
+      if (!isIntentDirName(dirName)) {
+        unusable++;
+        continue;
+      }
+      out.push({
+        space,
+        intent_id: row.uuid ?? dirName,
+        slug: row.slug ?? dirName,
+        dir_name: dirName,
+        registered: true,
+        status: row.status ?? "unknown",
+        contributors: [],
+        started_at: null,
+        completed_at: null,
+        elapsed_hours: null,
+        stages_completed: null,
+        usage: null,
+        usage_partial: true,
+        unstaged_tokens: null,
+        flags: ["metadata_only"],
+        by_developer: [],
+      });
+    }
+    if (unusable > 0) {
+      warnings.push(`Skipped ${unusable} intents in the ${space} registry whose directory name is not supported.`);
+    }
+  }
+  return out;
+}
+
+function attachMetadata(
+  workspace: AidlcWorkspace,
+  intents: IntentReport[],
+  registries: Map<string, Map<string, RegistryRow>>,
+  history: History,
+  git: GitInfo,
+  includeSummaries: boolean,
+): void {
+  const artifact = (file: IntentFile | null) => file && { ...file, evidenceAt: git.changedAt.get(file.path) ?? null };
+  for (const intent of intents) {
+    const { space, dir_name: dir } = intent;
+    const row = registries.get(space)?.get(dir);
+    const registryPath = `aidlc/spaces/${space}/intents/intents.json`;
+    intent.metadata = buildIntentMetadata({
+      space,
+      intentId: intent.intent_id,
+      metadataFile: artifact(workspace.readIntentFile(space, dir, "metadata")),
+      registry: row
+        ? {
+            path: registryPath,
+            evidenceAt: git.changedAt.get(registryPath) ?? null,
+            scope: row.scope,
+            repos: row.repos,
+          }
+        : null,
+      events: (history.metadata_events ?? []).filter((e) => e.space === space && e.intent_dir === dir),
+      requirementsTraceability: artifact(workspace.readIntentFile(space, dir, "requirementsTraceability")),
+      requirements: artifact(workspace.readIntentFile(space, dir, "requirements")),
+      unitDependencies: artifact(workspace.readIntentFile(space, dir, "unitDependencies")),
+      sourceManifests: workspace.readSourceManifests(space, dir).flatMap((f) => artifact(f) ?? []),
+      sourceManifestsPath: `aidlc/spaces/${space}/intents/${dir}/construction/*/code-generation/source-manifest.json`,
+      includeSummaries,
+    });
+    const { file_status } = intent.metadata;
+    if (file_status !== "absent" && file_status !== "valid") {
+      workspace.warnings.push(`Ignored intent-metadata.json of ${space}/${dir}: ${file_status.replaceAll("_", " ")}.`);
+    }
+  }
 }
 
 function toRegistry(document: unknown): Map<string, RegistryRow> {
@@ -159,7 +258,15 @@ function toRegistry(document: unknown): Map<string, RegistryRow> {
     if (!item || typeof item !== "object") continue;
     const r = item as Record<string, unknown>;
     const dirName = str(r.dirName);
-    if (dirName) rows.set(dirName, { uuid: str(r.uuid), slug: str(r.slug), status: str(r.status) });
+    if (dirName) {
+      rows.set(dirName, {
+        uuid: str(r.uuid),
+        slug: str(r.slug),
+        status: str(r.status),
+        scope: r.scope,
+        repos: r.repos,
+      });
+    }
   }
   return rows;
 }
@@ -390,6 +497,7 @@ export function buildHistory(
   const events: HistoryEvent[] = [];
   const activityDays: HistoryActivityDay[] = [];
   const snapshots: HistoryUsageSnapshot[] = [];
+  const metadataEvents: HistoryMetadataEvent[] = [];
   let first: string | null = null;
   let last: string | null = null;
 
@@ -420,6 +528,12 @@ export function buildHistory(
         row.last_at = e.timestamp;
       } else {
         days.set(day, { ...owner, ...location, day, events: 1, first_at: e.timestamp, last_at: e.timestamp });
+      }
+      if (s.intentDir) {
+        const change = { ...location, at: e.timestamp, record_index: e.index };
+        if (e.scope !== undefined) metadataEvents.push({ ...change, field: "scope", value: e.scope });
+        if (e.usageMode !== undefined) metadataEvents.push({ ...change, field: "usage_mode", value: e.usageMode });
+        if (e.repos !== undefined) metadataEvents.push({ ...change, field: "repos_in_scope", value: e.repos });
       }
       const stage = e.stage && STAGE_NAME.test(e.stage) ? e.stage : null;
       const stageKey = e.stage ? keyOf(e.stage) : null;
@@ -453,6 +567,7 @@ export function buildHistory(
   // Stable sorts: equal timestamps keep audit-file order, then position within the file.
   events.sort((a, b) => compareStrings(a.at, b.at));
   snapshots.sort((a, b) => compareStrings(a.at, b.at));
+  metadataEvents.sort((a, b) => compareStrings(a.at, b.at));
   activityDays.sort((a, b) => compareStrings(a.day, b.day) || compareStrings(a.audit_file, b.audit_file));
 
   return {
@@ -475,6 +590,7 @@ export function buildHistory(
     events,
     activity_days: activityDays,
     usage_snapshots: snapshots,
+    metadata_events: metadataEvents,
   };
 }
 
