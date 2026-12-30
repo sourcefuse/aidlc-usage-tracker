@@ -1,7 +1,5 @@
 {
-  "schema_version": 1,
-  "space": "default",
-  "intent_id": "260102-sample-fix",
-  "work_type": "defect",
-  "tickets": []
+  "title": "Fix rounding in invoice totals",
+  "tickets": [],
+  "work_type": "defect"
 }

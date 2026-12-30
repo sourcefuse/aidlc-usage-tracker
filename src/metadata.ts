@@ -188,13 +188,19 @@ export interface MetadataFileResult {
   unknownFields: boolean;
 }
 
-/** Validates one `intent-metadata.json` against the intent whose directory it was found in. */
+/**
+ * Validates one `intent-metadata.json` against the intent whose directory it was found in. Every key
+ * is optional: a missing version means 1 and a missing identity is the directory's. A version or
+ * identity that is present must be right, otherwise the whole file is ignored.
+ */
 export function parseMetadataFile(content: string, identity: { space: string; intentId: string }): MetadataFileResult {
   const result: MetadataFileResult = { status: "invalid", values: {}, invalid: new Set(), unknownFields: false };
   const document = parseJson(content);
-  if (!isObject(document) || !Number.isInteger(document.schema_version)) return result;
-  if (document.schema_version !== METADATA_SCHEMA_VERSION) return { ...result, status: "unsupported_version" };
-  if (document.space !== identity.space || document.intent_id !== identity.intentId) {
+  if (!isObject(document)) return result;
+  const { schema_version: version = 1, space = identity.space, intent_id: intentId = identity.intentId } = document;
+  if (!Number.isInteger(version)) return result;
+  if (version !== METADATA_SCHEMA_VERSION) return { ...result, status: "unsupported_version" };
+  if (space !== identity.space || intentId !== identity.intentId) {
     return { ...result, status: "identity_mismatch" };
   }
   result.status = "valid";

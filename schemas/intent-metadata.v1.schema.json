@@ -2,25 +2,25 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/sourcefuse/aidlc-usage-tracker/main/schemas/intent-metadata.v1.schema.json",
   "title": "AI-DLC intent metadata",
-  "description": "Optional description of one AI-DLC intent, stored as intent-metadata.json in the intent's directory. Leave out anything that isn't known: a missing field means unknown, never zero or none. Unknown fields are ignored.",
+  "description": "Optional description of one AI-DLC intent, stored as intent-metadata.json in the intent's directory. Every key is optional. Leave out anything that isn't known: a missing key means unknown, never zero or none. Unknown keys are ignored.",
   "type": "object",
-  "required": ["schema_version", "space", "intent_id"],
   "properties": {
     "$schema": {
       "type": "string"
     },
     "schema_version": {
-      "const": 1
+      "const": 1,
+      "description": "Version of this contract. Treated as 1 when missing; tools should always write it."
     },
     "space": {
       "$ref": "#/$defs/identifier",
-      "description": "The space that holds the intent."
+      "description": "The space that holds the intent. Taken from the file's location when missing; must match it when present."
     },
     "intent_id": {
       "type": "string",
       "minLength": 1,
       "maxLength": 256,
-      "description": "The intent's uuid in intents.json, or its directory name when it isn't registered."
+      "description": "The intent's uuid in intents.json, or its directory name when it isn't registered. Taken from the file's location when missing; must match it when present."
     },
     "title": {
       "type": "string",

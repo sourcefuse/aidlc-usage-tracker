@@ -174,6 +174,9 @@ If you'd rather receive every v0 release automatically without review, use
 `sourcefuse/aidlc-usage-tracker@v0` instead of the SHA. It's convenient, but it trusts every future v0
 release unseen.
 
+Optionally, add tickets, titles and work types to your reports with
+[intent metadata](docs/intent-metadata.md). Nothing depends on it, so you can start any time.
+
 ### Step 4: Run it and check the output
 
 1. Go to **Actions → AI-DLC usage report → Run workflow**.
@@ -384,28 +387,17 @@ and without a recorded completion time. Undated ones are only in this lifetime f
 
 ### `intent-metadata.json`
 
-The contract is [`schemas/intent-metadata.v1.schema.json`](schemas/intent-metadata.v1.schema.json). Any tool
-or person can write the file. See the [full](examples/intent-metadata.json) and
-[minimal](examples/intent-metadata.minimal.json) synthetic examples.
+The file and every key in it are optional, and a missing or invalid one never fails the report. A complete file
+can be as small as this:
 
 ```json
-{
-  "schema_version": 1,
-  "space": "default",
-  "intent_id": "0190-sample-1",
-  "title": "Bulk export for invoices",
-  "tickets": ["PROJ-101", "PROJ-102"],
-  "work_type": "feature"
-}
+{ "title": "Bulk export for invoices", "tickets": ["PROJ-101", "PROJ-102"], "work_type": "feature" }
 ```
 
-- **Identity must match.** `space` and `intent_id` (the `uuid` in `intents.json`, or the directory name for an
-  unregistered intent) must match the directory the file is in. Otherwise the file is ignored with a warning.
-- **A bad file never fails the report.** Malformed files and unsupported versions are ignored with a warning.
-  An invalid field is skipped on its own.
-- **Versioning:** this repository owns the schema. New optional fields can be added within version 1, and
-  readers ignore fields they don't know (`unknown_fields` in `issues`). Removing a field or changing its
-  meaning needs a new `schema_version`.
+**[Adding intent metadata](docs/intent-metadata.md)** is the guide for teams and tool authors: where the file goes,
+every key, ways to generate it, and what happens when something is missing or wrong. The contract is
+[`schemas/intent-metadata.v1.schema.json`](schemas/intent-metadata.v1.schema.json), with a
+[full](examples/intent-metadata.json) and a [minimal](examples/intent-metadata.minimal.json) example.
 
 The same intent, without and with that file:
 

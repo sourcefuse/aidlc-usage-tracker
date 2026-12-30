@@ -127,8 +127,37 @@ describe("published schema", () => {
   it("has valid examples", () => {
     for (const name of ["intent-metadata.json", "intent-metadata.minimal.json"]) {
       const content = read(`examples/${name}`);
-      const result = parseMetadataFile(content, { space: "default", intentId: JSON.parse(content).intent_id });
+      const result = parseMetadataFile(content, {
+        space: "default",
+        intentId: JSON.parse(content).intent_id ?? "u-1",
+      });
       assert.deepEqual([result.status, result.invalid.size, result.unknownFields], ["valid", 0, false], name);
+    }
+  });
+});
+
+describe("consumer guide", () => {
+  const guide = readFileSync(new URL("../docs/intent-metadata.md", import.meta.url), "utf8");
+
+  it("has only valid examples", () => {
+    const blocks = [...guide.matchAll(/^ *```json\n([\s\S]*?)^ *```$/gm)].map((m) => m[1]);
+    assert.equal(blocks.length, 2);
+    for (const content of blocks) {
+      const result = parseMetadataFile(content, { space: "default", intentId: "0190-sample-1" });
+      assert.deepEqual([result.status, result.invalid.size, result.unknownFields], ["valid", 0, false]);
+    }
+  });
+
+  it("documents every key and allowed value of the schema", () => {
+    const { properties } = JSON.parse(
+      readFileSync(new URL("../schemas/intent-metadata.v1.schema.json", import.meta.url), "utf8"),
+    );
+    const groups = ["requirements", "planned", "observed"];
+    const keys = Object.keys(properties).flatMap((key) =>
+      groups.includes(key) ? Object.keys(properties[key].properties).map((k) => `${key}.${k}`) : [key],
+    );
+    for (const name of [...keys, ...WORK_TYPES, ...OUTCOME_TYPES, ...USAGE_MODES]) {
+      assert.ok(guide.includes(`\`${name}\``), `${name} is not documented`);
     }
   });
 });
@@ -138,13 +167,21 @@ describe("intent-metadata.json", () => {
     const status = (content: string) => parseMetadataFile(content, IDENTITY).status;
     assert.equal(status("{ nope"), "invalid");
     assert.equal(status("[]"), "invalid");
-    assert.equal(status("{}"), "invalid");
+    assert.equal(status(JSON.stringify({ schema_version: "1" })), "invalid");
     assert.equal(
       status(JSON.stringify({ schema_version: 2, space: "default", intent_id: "u-1" })),
       "unsupported_version",
     );
     assert.equal(status(metadataFile({}, { space: "other", intent_id: "u-1" })), "identity_mismatch");
     assert.equal(status(metadataFile({}, { space: "default", intent_id: "u-2" })), "identity_mismatch");
+  });
+
+  it("needs no key at all: version and identity default to 1 and the file's location", () => {
+    const parse = (value: object) => parseMetadataFile(JSON.stringify(value), IDENTITY);
+    assert.deepEqual([parse({}).status, parse({}).values, parse({}).invalid.size], ["valid", {}, 0]);
+    assert.deepEqual(parse({ work_type: "defect" }).values, { work_type: "defect" });
+    assert.equal(parse({ intent_id: "u-2" }).status, "identity_mismatch", "still checked when present");
+    assert.equal(parse({ space: "other" }).status, "identity_mismatch");
   });
 
   it("validates each field on its own", () => {
@@ -258,6 +295,31 @@ describe("intent metadata in the report", () => {
     assert.deepEqual(metadata.fields.functional_requirements, { value: null, status: "unknown", source: null });
     assert.deepEqual(r.metadata_coverage?.fields.scope, { known: 1, unknown: 0, invalid: 0, conflicting: 0 });
     assert.deepEqual(r.metadata_coverage?.completions, { dated: 1, undated: 0 });
+  });
+
+  it("works when AI-DLC's own files lack every metadata key", () => {
+    const { scope: _scope, repos: _repos, ...bare } = ROW;
+    const repo = new TestRepo()
+      .write(`${ROOT}/intents.json`, registry([bare]))
+      .write(
+        intentAudit("i1", "a.md"),
+        shard(
+          startedWith("2026-01-05T09:00:00Z", {}),
+          changed("2026-01-05T09:30:00Z", "SCOPE_CHANGED", {}),
+          changed("2026-01-05T09:31:00Z", "INTENT_REPOS_CHANGED", {}),
+          changed("2026-01-05T09:32:00Z", "AUTONOMY_MODE_SET", {}),
+          workflowDone("2026-01-06T10:00:00Z", usage(2, 3, 4, 5, "2.00")),
+        ),
+      )
+      .write(`${ROOT}/i1/intent-metadata.json`, "{}")
+      .commit(DEV_A, "a");
+    const r = build(repo);
+    const { metadata, usage: total } = intent(r);
+    assert.equal(total?.costUsd, 2);
+    assert.deepEqual([metadata.file_status, metadata.issues], ["valid", []]);
+    assert.deepEqual([...new Set(Object.values(metadata.fields).map((f) => f.status))], ["unknown"]);
+    assert.deepEqual(r.history.metadata_events, []);
+    assert.equal(generatePeriodReport(r, "all").implementations[0].metadata?.scope.timing, null);
   });
 
   it("extracts supported native fields, with provenance and no free text", () => {
