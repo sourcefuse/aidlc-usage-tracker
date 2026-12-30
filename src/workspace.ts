@@ -10,6 +10,11 @@
  *   aidlc/spaces/<space>/intents/intents.json
  *   aidlc/spaces/<space>/intents/audit/<file>.md
  *   aidlc/spaces/<space>/intents/<intent>/audit/<file>.md
+ *   aidlc/spaces/<space>/intents/<intent>/intent-metadata.json
+ *   aidlc/spaces/<space>/intents/<intent>/inception/requirements-analysis/traceability.json
+ *   aidlc/spaces/<space>/intents/<intent>/inception/requirements-analysis/requirements.md
+ *   aidlc/spaces/<space>/intents/<intent>/inception/units-generation/unit-of-work-dependency.md
+ *   aidlc/spaces/<space>/intents/<intent>/construction/<unit>/code-generation/source-manifest.json
  *   .aidlc-usage/team.json
  *
  * Safety rules:
@@ -26,10 +31,29 @@ export const LIMITS = {
   maxShardBytes: 32 * 1024 * 1024,
   maxJsonBytes: 2 * 1024 * 1024,
   maxShards: 20_000,
+  maxMetadataBytes: 64 * 1024,
+  maxArtifactBytes: 2 * 1024 * 1024,
+  maxUnits: 500,
 } as const;
 
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/;
 const SHARD_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,251}\.md$/;
+/** Fixed paths of the per-intent files that metadata is read from. */
+const INTENT_FILES = {
+  metadata: { segments: ["intent-metadata.json"], maxBytes: LIMITS.maxMetadataBytes },
+  requirementsTraceability: {
+    segments: ["inception", "requirements-analysis", "traceability.json"],
+    maxBytes: LIMITS.maxArtifactBytes,
+  },
+  requirements: {
+    segments: ["inception", "requirements-analysis", "requirements.md"],
+    maxBytes: LIMITS.maxArtifactBytes,
+  },
+  unitDependencies: {
+    segments: ["inception", "units-generation", "unit-of-work-dependency.md"],
+    maxBytes: LIMITS.maxArtifactBytes,
+  },
+} as const;
 const O_NOFOLLOW = constants.O_NOFOLLOW ?? 0;
 
 export interface ShardFile {
@@ -39,6 +63,18 @@ export interface ShardFile {
   /** Intent directory name, or null for space-level shards. */
   intentDir: string | null;
   text: string;
+}
+
+export interface IntentFile {
+  /** Repository-relative POSIX path. */
+  path: string;
+  /** Null when the file exists but is a symlink, too large or unreadable. */
+  content: string | null;
+}
+
+/** True for a directory name that `shards()` would accept as an intent. */
+export function isIntentDirName(name: string): boolean {
+  return SAFE_NAME.test(name) && name !== "audit";
 }
 
 /** Reads a whole regular file without following a final symlink, refusing files above `maxBytes`. */
@@ -124,6 +160,57 @@ export class AidlcWorkspace {
     yield* this.shardsIn([...intents, "audit"], space, null);
     for (const intentDir of this.entries(intents, "directory", SAFE_NAME)) {
       if (intentDir !== "audit") yield* this.shardsIn([...intents, intentDir, "audit"], space, intentDir);
+    }
+  }
+
+  /** One allow-listed file of an intent, or null when it doesn't exist. */
+  readIntentFile(space: string, intentDir: string, file: keyof typeof INTENT_FILES): IntentFile | null {
+    const { segments, maxBytes } = INTENT_FILES[file];
+    return this.optionalFile(space, intentDir, segments, maxBytes);
+  }
+
+  /** The `source-manifest.json` of every construction unit that has one. */
+  readSourceManifests(space: string, intentDir: string): IntentFile[] {
+    if (!SAFE_NAME.test(space) || !isIntentDirName(intentDir)) return [];
+    const units = this.entries(
+      ["aidlc", "spaces", space, "intents", intentDir, "construction"],
+      "directory",
+      SAFE_NAME,
+    );
+    if (units.length > LIMITS.maxUnits) {
+      this.warnings.push(`Skipped source manifests of ${space}/${intentDir}: more than ${LIMITS.maxUnits} units.`);
+      return [];
+    }
+    return units.flatMap((unit) => {
+      const segments = ["construction", unit, "code-generation", "source-manifest.json"];
+      return this.optionalFile(space, intentDir, segments, LIMITS.maxArtifactBytes) ?? [];
+    });
+  }
+
+  private optionalFile(
+    space: string,
+    intentDir: string,
+    inIntent: readonly string[],
+    maxBytes: number,
+  ): IntentFile | null {
+    // Intent names can come from the registry, so they are checked before they become a path.
+    if (!SAFE_NAME.test(space) || !isIntentDirName(intentDir)) return null;
+    const segments = ["aidlc", "spaces", space, "intents", intentDir, ...inIntent];
+    const parent = this.directory(segments.slice(0, -1));
+    if (!parent) return null;
+    const file = join(parent, segments[segments.length - 1]);
+    const path = segments.join("/");
+    try {
+      lstatSync(file);
+    } catch {
+      return null;
+    }
+    try {
+      if (!lstatSync(file).isFile()) throw new Error("not a regular file");
+      return { path, content: readFileSafely(file, maxBytes) };
+    } catch (error) {
+      this.warnings.push(`Skipped ${path}: ${(error as Error).message}`);
+      return { path, content: null };
     }
   }
 

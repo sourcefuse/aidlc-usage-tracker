@@ -38,6 +38,8 @@ function git(repo: string, args: string[]): string | null {
 export interface GitInfo {
   /** Repository-relative path -> distinct human authors of non-merge commits touching it. */
   authors: Map<string, Identity[]> | null;
+  /** Repository-relative path -> ISO time of the last non-merge commit that changed it. */
+  changedAt: Map<string, string>;
   ref: string | null;
   commit: string | null;
   shallow: boolean;
@@ -45,7 +47,7 @@ export interface GitInfo {
 
 export function readGitInfo(repo: string): GitInfo {
   return {
-    authors: readAuthors(repo),
+    ...readFileHistory(repo),
     ref: git(repo, ["rev-parse", "--abbrev-ref", "HEAD"])?.trim() || null,
     commit: git(repo, ["rev-parse", "HEAD"])?.trim() || null,
     shallow: git(repo, ["rev-parse", "--is-shallow-repository"])?.trim() === "true",
@@ -54,31 +56,37 @@ export function readGitInfo(repo: string): GitInfo {
 
 /**
  * `--no-merges` skips merge commits, whose author is whoever merged the PR; squash merges
- * keep the PR author. Bot authors are ignored.
+ * keep the PR author. Bot authors are ignored, but their commits still date a file.
  */
-function readAuthors(repo: string): Map<string, Identity[]> | null {
+function readFileHistory(repo: string): Pick<GitInfo, "authors" | "changedAt"> {
   const out = git(repo, [
     "log",
     "--no-merges",
     "--no-ext-diff",
     "--no-textconv",
-    "--format=%x00%ae%x09%an",
+    "--format=%x00%cI%x09%ae%x09%an",
     "--name-only",
     "--",
     "aidlc/spaces",
   ]);
-  if (out === null) return null;
+  const changedAt = new Map<string, string>();
+  if (out === null) return { authors: null, changedAt };
   const authors = new Map<string, Map<string, Identity>>();
   let current: Identity | null = null;
+  let committedAt = "";
   for (const line of out.split("\n")) {
     if (line.startsWith("\0")) {
-      const [email = "", name = ""] = line.slice(1).split("\t");
+      const [date = "", email = "", name = ""] = line.slice(1).split("\t");
+      const time = Date.parse(date);
+      committedAt = Number.isNaN(time) ? "" : new Date(time).toISOString();
       current = isBot(email, name) ? null : normaliseIdentity(email, name);
-    } else if (line && current) {
+    } else if (line) {
+      if (committedAt > (changedAt.get(line) ?? "")) changedAt.set(line, committedAt);
+      if (!current) continue;
       const byKey = authors.get(line) ?? new Map<string, Identity>();
       byKey.set(current.key, current);
       authors.set(line, byKey);
     }
   }
-  return new Map([...authors].map(([path, byKey]) => [path, [...byKey.values()]]));
+  return { authors: new Map([...authors].map(([path, byKey]) => [path, [...byKey.values()]])), changedAt };
 }

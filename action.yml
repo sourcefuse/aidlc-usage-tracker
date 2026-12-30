@@ -18,6 +18,10 @@ inputs:
     description: Team roster JSON. Defaults to <path>/.aidlc-usage/team.json when that file exists.
     required: false
     default: ""
+  include-summaries:
+    description: Include free-text summaries from intent-metadata.json files ("true" or "false").
+    required: false
+    default: "false"
   output-dir:
     description: Where to write the reports. Defaults to a directory under RUNNER_TEMP, outside the checkout.
     required: false
@@ -56,6 +60,7 @@ runs:
         INPUT_PATH: ${{ inputs.path }}
         INPUT_SINCE: ${{ inputs.since }}
         INPUT_ROSTER: ${{ inputs.roster }}
+        INPUT_INCLUDE_SUMMARIES: ${{ inputs.include-summaries }}
         INPUT_OUTPUT_DIR: ${{ inputs.output-dir }}
       # Node's permission model confines the reporter: it can read only its own source, the
       # repository (and the roster, if given) and can write only to the output directory.
@@ -73,6 +78,7 @@ runs:
           perms+=("--allow-fs-read=$roster")
           args+=(--roster "$roster")
         fi
+        if [[ "$INPUT_INCLUDE_SUMMARIES" == "true" ]]; then args+=(--include-summaries); fi
         node "${perms[@]}" "$src/cli.ts" "${args[@]}"
         echo "dir=$out" >> "$GITHUB_OUTPUT"
 

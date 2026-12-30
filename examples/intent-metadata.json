@@ -1,0 +1,40 @@
+{
+  "$schema": "https://raw.githubusercontent.com/sourcefuse/aidlc-usage-tracker/main/schemas/intent-metadata.v1.schema.json",
+  "schema_version": 1,
+  "space": "default",
+  "intent_id": "0190-sample-1",
+  "title": "Bulk export for invoices",
+  "summary": "Adds a CSV export to the invoice list, with a background job for large exports.",
+  "tickets": [
+    {
+      "id": "PROJ-101",
+      "namespace": "jira"
+    },
+    {
+      "id": "PROJ-102",
+      "namespace": "jira"
+    }
+  ],
+  "initiative": {
+    "id": "PROJ-90",
+    "name": "Finance self-service"
+  },
+  "work_type": "feature",
+  "outcome_type": "implementation",
+  "requirements": {
+    "summary": "Export any filtered invoice list, up to 100,000 rows.",
+    "functional": 4,
+    "non_functional": 2
+  },
+  "planned": {
+    "units": 2,
+    "services": ["invoice-service"],
+    "repos": ["sample-api", "sample-ui"]
+  },
+  "observed": {
+    "units_completed": 2,
+    "repos_modified": ["sample-api", "sample-ui"],
+    "api_changes": true,
+    "schema_changes": false
+  }
+}

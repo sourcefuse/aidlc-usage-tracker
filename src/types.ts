@@ -19,6 +19,12 @@ export interface AuditEvent {
   timestamp: string;
   stage: string | null;
   usage: Usage | null;
+  /** Scope set by WORKFLOW_STARTED or SCOPE_CHANGED; absent when not a plain identifier. */
+  scope?: string;
+  /** Repositories recorded by WORKFLOW_STARTED or INTENT_REPOS_CHANGED, sorted. */
+  repos?: string[];
+  /** Construction mode set by AUTONOMY_MODE_SET. */
+  usageMode?: UsageMode;
   /** Position in the shard, used as a stable tie-breaker for equal timestamps. */
   index: number;
 }
@@ -75,13 +81,138 @@ export interface IntentReport {
   started_at: string | null;
   completed_at: string | null;
   elapsed_hours: number | null;
-  stages_completed: number;
+  /** Null for registered intents without audit files. */
+  stages_completed: number | null;
   usage: Usage | null;
   usage_partial: boolean;
   unstaged_tokens: number | null;
   flags: string[];
   by_developer: { developer: string; attribution: Attribution; usage: Usage | null }[];
+  /** What the work was, as currently recorded. Older saved reports omit it; additive. */
+  metadata?: IntentMetadata;
 }
+
+// ---------------------------------------------------------------------------
+// Intent metadata (src/metadata.ts)
+// ---------------------------------------------------------------------------
+
+export type UsageMode = "autonomous" | "gated";
+export type WorkType =
+  "feature" | "defect" | "refactor" | "security" | "performance" | "maintenance" | "documentation" | "test" | "other";
+export type OutcomeType = "implementation" | "investigation" | "design" | "review" | "documentation" | "other";
+
+export interface TicketReference {
+  id: string;
+  /** Tracker or project the id belongs to, when recorded. */
+  namespace: string | null;
+}
+
+export interface InitiativeReference {
+  id: string;
+  name: string | null;
+}
+
+export type MetadataSourceKind =
+  "metadata_file" | "registry" | "audit" | "requirements_traceability" | "requirements" | "units" | "source_manifests";
+
+export interface MetadataSource {
+  kind: MetadataSourceKind;
+  /** Repository-relative path; `source_manifests` uses `*` for the unit. */
+  path: string;
+  /**
+   * When the evidence existed: the event timestamp for `audit`, otherwise the last commit that
+   * changed the file. Null when unknown (for example, an uncommitted file).
+   */
+  evidence_at: string | null;
+}
+
+/**
+ * - `known`: a valid value was found.
+ * - `unknown`: no supported source has the value. Never means zero or none.
+ * - `invalid`: `intent-metadata.json` has an invalid value and there is no native one.
+ * - `conflicting`: sources disagree. `value` is the preferred source's; the others are in `alternatives`.
+ */
+export type MetadataStatus = "known" | "unknown" | "invalid" | "conflicting";
+
+export interface MetadataField<T> {
+  value: T | null;
+  status: MetadataStatus;
+  source: MetadataSource | null;
+  alternatives?: { value: T; source: MetadataSource }[];
+  /** True when the text exists but was left out of the report (see `--include-summaries`). */
+  withheld?: true;
+}
+
+export interface MetadataValues {
+  title: string;
+  summary: string;
+  tickets: TicketReference[];
+  initiative: InitiativeReference;
+  parent_intent_id: string;
+  scope: string;
+  workflow: string;
+  work_type: WorkType;
+  outcome_type: OutcomeType;
+  usage_mode: UsageMode;
+  requirements_summary: string;
+  /** Top-level requirements; sub-requirements such as FR1.2 count as part of FR1. */
+  functional_requirements: number;
+  non_functional_requirements: number;
+  /** Planned, not necessarily built. */
+  units_planned: number;
+  units_completed: number;
+  services: string[];
+  /** Planned scope. */
+  repos_in_scope: string[];
+  /** Repositories the units' manifests say they changed. */
+  repos_modified: string[];
+  api_changes: boolean;
+  schema_changes: boolean;
+}
+
+export type MetadataFieldName = keyof MetadataValues;
+
+export type MetadataFileStatus = "absent" | "valid" | "invalid" | "unsupported_version" | "identity_mismatch";
+
+export interface IntentMetadata {
+  /** State of the optional `intent-metadata.json`. */
+  file_status: MetadataFileStatus;
+  fields: { [K in MetadataFieldName]: MetadataField<MetadataValues[K]> };
+  /** Problems found, as stable codes such as `invalid_field:title` or `conflict:scope`. */
+  issues: string[];
+}
+
+export type MetadataStatusCounts = Record<MetadataStatus, number>;
+
+/** Lifetime coverage across all intents in the report, independent of `period`. */
+export interface MetadataCoverage {
+  intents: number;
+  /** Registered intents without audit files. */
+  metadata_only: number;
+  /** Audited intents missing from the registry. */
+  unregistered: number;
+  /** Completed intents with and without a recorded completion time. Undated ones belong to no period. */
+  completions: { dated: number; undated: number };
+  files: Record<MetadataFileStatus, number>;
+  fields: Record<MetadataFieldName, MetadataStatusCounts>;
+}
+
+/**
+ * - `as_of_cutoff`: the evidence existed by the end of the period.
+ * - `current_only`: the value is today's; it changed later or its date is unknown.
+ */
+export type MetadataTiming = "as_of_cutoff" | "current_only";
+
+export type PeriodMetadata = {
+  [K in MetadataFieldName]: MetadataField<MetadataValues[K]> & { timing: MetadataTiming | null };
+};
+
+/** A dated change to a metadata value recorded in an audit file. */
+export type HistoryMetadataEvent = HistoryLocation & { at: string; record_index: number } & (
+    | { field: "scope"; value: string }
+    | { field: "usage_mode"; value: UsageMode }
+    | { field: "repos_in_scope"; value: string[] }
+  );
 
 export interface DeveloperReport {
   /** Stable identifier (see `HistoryDeveloper.developer_id`). Added in v0.2; additive. */
@@ -123,6 +254,8 @@ export interface Report {
   history: History;
   /** Adoption for the report's UTC date range. Older saved reports may omit it. */
   adoption?: AdoptionReport;
+  /** Metadata availability across all intents. Older saved reports may omit it. */
+  metadata_coverage?: MetadataCoverage;
 }
 
 /**
@@ -207,6 +340,8 @@ export interface History {
   events: HistoryEvent[];
   activity_days: HistoryActivityDay[];
   usage_snapshots: HistoryUsageSnapshot[];
+  /** Dated scope, mode and repository changes, oldest first. Older reports may omit it. */
+  metadata_events?: HistoryMetadataEvent[];
 }
 
 export interface AdoptionRate {
@@ -359,6 +494,8 @@ export interface PeriodImplementation {
   by_developer: PeriodImplementationDeveloper[];
   lifetime_usage: Usage | null;
   lifetime_usage_partial: boolean;
+  /** Metadata at the end of the period; null for reports saved without it. */
+  metadata: PeriodMetadata | null;
 }
 
 export interface PeriodProject {

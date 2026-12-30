@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/sourcefuse/aidlc-usage-tracker/main/schemas/intent-metadata.v1.schema.json",
+  "title": "AI-DLC intent metadata",
+  "description": "Optional description of one AI-DLC intent, stored as intent-metadata.json in the intent's directory. Leave out anything that isn't known: a missing field means unknown, never zero or none. Unknown fields are ignored.",
+  "type": "object",
+  "required": ["schema_version", "space", "intent_id"],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "space": {
+      "$ref": "#/$defs/identifier",
+      "description": "The space that holds the intent."
+    },
+    "intent_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "The intent's uuid in intents.json, or its directory name when it isn't registered."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^(?=.*\\S)[^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069]*$",
+      "description": "Short label. Shown in reports."
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "^(?=.*\\S)[^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069]*$",
+      "description": "What the work was. Left out of reports unless summaries are enabled."
+    },
+    "tickets": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/reference"
+          },
+          {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/reference"
+              },
+              "namespace": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/identifier"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "description": "Ticket references. An empty array means the work has no ticket."
+    },
+    "initiative": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/reference"
+        },
+        "name": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^(?=.*\\S)[^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069]*$",
+              "description": "Shown in reports."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "description": "The larger initiative this work explicitly belongs to."
+    },
+    "parent_intent_id": {
+      "$ref": "#/$defs/identifier",
+      "description": "Another intent this one continues or belongs to."
+    },
+    "scope": {
+      "$ref": "#/$defs/identifier",
+      "description": "AI-DLC scope, as in intents.json. Not a work type."
+    },
+    "workflow": {
+      "$ref": "#/$defs/identifier",
+      "description": "Identifier of the workflow or flow actually followed, when it differs from the scope."
+    },
+    "work_type": {
+      "enum": [
+        "feature",
+        "defect",
+        "refactor",
+        "security",
+        "performance",
+        "maintenance",
+        "documentation",
+        "test",
+        "other"
+      ]
+    },
+    "outcome_type": {
+      "enum": ["implementation", "investigation", "design", "review", "documentation", "other"]
+    },
+    "usage_mode": {
+      "enum": ["autonomous", "gated"],
+      "description": "How Construction was run."
+    },
+    "requirements": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "^(?=.*\\S)[^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069]*$",
+          "description": "Left out of reports unless summaries are enabled."
+        },
+        "functional": {
+          "$ref": "#/$defs/count",
+          "description": "Top-level functional requirements."
+        },
+        "non_functional": {
+          "$ref": "#/$defs/count",
+          "description": "Top-level non-functional requirements."
+        }
+      }
+    },
+    "planned": {
+      "type": "object",
+      "description": "Planned scope.",
+      "properties": {
+        "units": {
+          "$ref": "#/$defs/count"
+        },
+        "services": {
+          "$ref": "#/$defs/identifiers"
+        },
+        "repos": {
+          "$ref": "#/$defs/identifiers"
+        }
+      }
+    },
+    "observed": {
+      "type": "object",
+      "description": "What was actually built.",
+      "properties": {
+        "units_completed": {
+          "$ref": "#/$defs/count"
+        },
+        "repos_modified": {
+          "$ref": "#/$defs/identifiers"
+        },
+        "api_changes": {
+          "type": "boolean"
+        },
+        "schema_changes": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+    },
+    "identifiers": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "$ref": "#/$defs/identifier"
+      }
+    },
+    "reference": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9#][A-Za-z0-9._#/-]{0,63}$"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    }
+  }
+}

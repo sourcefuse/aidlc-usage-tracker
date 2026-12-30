@@ -571,11 +571,11 @@ describe("real-format fixture and portability", () => {
   });
 
   it("keeps the analytics free of Node.js imports so browsers can reuse them", () => {
-    for (const file of ["analytics.ts", "accounting.ts", "dates.ts"]) {
+    for (const file of ["analytics.ts", "accounting.ts", "dates.ts", "metadata.ts"]) {
       const source = readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
       const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]);
       assert.ok(
-        imports.every((i) => i === "./types.ts" || i === "./accounting.ts" || i === "./dates.ts"),
+        imports.every((i) => ["./types.ts", "./accounting.ts", "./dates.ts", "./metadata.ts"].includes(i)),
         `${file} imports ${imports.join(", ")}`,
       );
     }

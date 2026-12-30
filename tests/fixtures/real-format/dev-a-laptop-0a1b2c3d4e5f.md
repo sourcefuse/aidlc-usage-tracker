@@ -6,7 +6,7 @@
 **Scope**: bugfix
 **Request**: CANARY-FREE-TEXT
 **Source Baseline**: CANARY-FREE-TEXT
-**Repos**: CANARY-FREE-TEXT
+**Repos**: sample-api
 
 ---
 
