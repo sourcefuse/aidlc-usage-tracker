@@ -1,0 +1,42 @@
+# Copy to .github/workflows/aidlc-roster-review.yml in your project's repository.
+# Once a month it compares everyone whose commits were merged to main with .aidlc-usage/team.json,
+# and opens a pull request when the roster needs changes. Nothing changes until you merge it.
+#
+# Before the first run, allow it to open pull requests: Settings > Actions > General >
+# "Allow GitHub Actions to create and approve pull requests".
+name: AI-DLC roster review
+
+on:
+  schedule:
+    - cron: "17 3 1 * *" # 1st of the month, 03:17 UTC, for the month that just ended
+  # Run on demand from the Actions tab.
+  workflow_dispatch:
+    inputs:
+      month:
+        description: Completed month to review, as YYYY-MM. Leave empty for last month.
+        type: string
+        required: false
+
+permissions: {}
+
+concurrency:
+  group: aidlc-roster-review
+  cancel-in-progress: false
+
+jobs:
+  review:
+    name: Review the team roster
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # commit the proposed roster to the aidlc-usage/roster-review branch
+      pull-requests: write # open or update the roster pull request
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # your default branch
+          fetch-depth: 0 # full history is needed to see who committed and when it was merged
+          persist-credentials: false
+      # Replace v0 with the full commit SHA of the release you reviewed, as in aidlc-usage-report.yml.
+      - uses: sourcefuse/aidlc-usage-tracker/roster-review@v0
+        with:
+          month: ${{ inputs.month }}

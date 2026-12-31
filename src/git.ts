@@ -21,7 +21,7 @@ const SAFE_CONFIG = [
   "--literal-pathspecs",
 ];
 
-function git(repo: string, args: string[]): string | null {
+export function git(repo: string, args: string[]): string | null {
   try {
     return execFileSync("git", ["-C", repo, ...SAFE_CONFIG, ...args], {
       encoding: "utf8",

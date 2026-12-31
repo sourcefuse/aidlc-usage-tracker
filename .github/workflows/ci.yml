@@ -93,6 +93,32 @@ jobs:
           grep -q "sample-feature,complete,Dev A" "$REPORT_DIR/implementation-usage.csv"
           test -z "$(git status --porcelain)"
 
+  roster-review:
+    name: Roster review smoke test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build a repository with one commit
+        run: |
+          git init -q -b main "$RUNNER_TEMP/project"
+          GIT_AUTHOR_DATE="2026-01-15T00:00:00Z" GIT_COMMITTER_DATE="2026-01-15T00:00:00Z" \
+            git -C "$RUNNER_TEMP/project" -c user.name="Dev C" -c user.email="dev.c@example.com" \
+            commit -q --allow-empty -m "feat: sample"
+      - name: Run the action
+        uses: ./roster-review # zizmor: ignore[self-repository] -- standard local-action syntax
+        with:
+          path: ${{ runner.temp }}/project
+          month: "2026-01"
+          dry-run: "true"
+      - name: Check outputs
+        run: |
+          grep -q "Dev C" "$RUNNER_TEMP"/aidlc-roster-review.*/summary.md
+          test -z "$(git status --porcelain)"
+
   zizmor:
     name: Workflow security (zizmor)
     runs-on: ubuntu-latest

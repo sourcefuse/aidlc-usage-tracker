@@ -54,7 +54,7 @@ export interface RosterMember {
 }
 
 export interface MembershipInterval {
-  role: string;
+  role?: string;
   eligible_for_adoption: boolean;
   /** Inclusive UTC day (`YYYY-MM-DD`). */
   from: string;

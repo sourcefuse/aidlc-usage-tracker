@@ -1,0 +1,68 @@
+name: AI-DLC Roster Review
+description: Monthly pull request with team roster changes suggested by the commits merged into your repository.
+author: SourceFuse
+branding:
+  icon: users
+  color: blue
+
+inputs:
+  path:
+    description: Path to the repository, checked out on its default branch with fetch-depth 0.
+    required: false
+    default: "."
+  month:
+    description: Completed month to review, as YYYY-MM in UTC. Defaults to last month.
+    required: false
+    default: ""
+  dry-run:
+    description: Only write the workflow summary, without calling the GitHub API ("true" or "false").
+    required: false
+    default: "false"
+  token:
+    description: Token used to open the pull request. Needs contents and pull-requests write access.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  pull-request-url:
+    description: The open roster pull request, or empty when there is none.
+    value: ${{ steps.review.outputs.pull-request-url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "24"
+        package-manager-cache: false
+
+    - name: Review roster
+      id: review
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_MONTH: ${{ inputs.month }}
+        INPUT_DRY_RUN: ${{ inputs.dry-run }}
+        GITHUB_TOKEN: ${{ inputs.token }}
+      # As in the usage report, Node's permission model confines the review: it can read only its
+      # own source and the repository, and can write only to the output directory. The roster
+      # change is committed through the GitHub API, so the checkout is never modified. Node 25 and
+      # later also need --allow-net for that; Node 24 doesn't have the flag.
+      run: |
+        set -euo pipefail
+        repo="$(cd "$INPUT_PATH" && pwd -P)"
+        out="$(mktemp -d "$RUNNER_TEMP/aidlc-roster-review.XXXXXX")" && out="$(cd "$out" && pwd -P)"
+        src="$(cd "$GITHUB_ACTION_PATH/../src" && pwd -P)"
+        perms=(--permission "--allow-fs-read=$src" "--allow-fs-read=$repo" "--allow-fs-read=$out" "--allow-fs-write=$out" --allow-child-process)
+        args=(--repo "$repo" --out "$out")
+        if [[ -n "$INPUT_MONTH" ]]; then args+=(--month "$INPUT_MONTH"); fi
+        if [[ "$INPUT_DRY_RUN" != "true" ]]; then args+=(--open-pr); fi
+        status=0
+        node "${perms[@]}" "$src/roster-cli.ts" "${args[@]}" || status=$?
+        # The summary is still useful when the pull request could not be opened.
+        if [[ -f "$out/summary.md" ]]; then cat "$out/summary.md" >> "$GITHUB_STEP_SUMMARY"; fi
+        if [[ -f "$out/pull-request-url" ]]; then
+          echo "pull-request-url=$(cat "$out/pull-request-url")" >> "$GITHUB_OUTPUT"
+        fi
+        exit "$status"
