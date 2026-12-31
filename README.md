@@ -139,8 +139,8 @@ known. A roster lets you include eligible people with no recorded usage in adopt
   included and the `until` day is excluded. Omit `until` for an ongoing interval. Keep departed members
   in the roster with their closed intervals so earlier reports can still use them. Add another interval
   when someone rejoins or changes role or eligibility.
-- **`role` and `eligible_for_adoption`** are required in each interval. The Boolean eligibility field
-  controls adoption independently of the role label. Unknown fields in an interval are rejected.
+- **`eligible_for_adoption`** is required in each interval and is `true` or `false`. It alone controls who
+  counts towards adoption. **`role`** is an optional label. Unknown fields in an interval are rejected.
 - **Legacy roster entries** without `memberships` are assumed eligible across all dates. Reports flag
   that assumption. An explicit empty array records zero membership intervals.
 
@@ -176,6 +176,60 @@ release unseen.
    - no one is `unmatched` (if someone is, add their email to the roster);
    - the run log shows no `warning:` lines, except the one about assumed membership if some roster entries
      have no `memberships`.
+
+### Step 5: Review the roster every month (optional)
+
+People join and leave, and a roster is easy to forget. This separate workflow compares everyone whose
+commits were merged in the last month with the roster, whether or not they used AI-DLC, and opens a pull
+request when the roster needs changes.
+
+1. Under **Settings → Actions → General**, turn on **Allow GitHub Actions to create and approve pull requests**.
+   An organisation can restrict this setting, so you may need an admin.
+2. Copy [`templates/aidlc-roster-review.yml`](templates/aidlc-roster-review.yml) to
+   `.github/workflows/aidlc-roster-review.yml`. It needs a release that includes `roster-review`, and the
+   usage report should run the same release, because v0.1.0 ignores `memberships`.
+3. To require a lead's approval, add `/.aidlc-usage/team.json` to `CODEOWNERS` and require code owner review on `main`.
+
+It runs on the 1st of each month. You can also run it from the **Actions** tab for any completed month. To
+build a roster from past months, start with the oldest and merge each pull request before the next run.
+
+| Found in the month's commits                                          | What the pull request proposes                                                                                   |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Someone who isn't on the roster                                       | A new entry, from the day of their first commit                                                                  |
+| A member whose memberships have all ended                             | A new interval with their last `role`. Earlier intervals are kept                                                |
+| An unlisted address that GitHub links to a member                     | The address, added to that member                                                                                |
+| A current member with no commits, including one who has yet to commit | Nothing. They are listed for information, with their last commit, because a quiet month doesn't end a membership |
+
+**Every new interval starts as `eligible_for_adoption: false`,** because commits don't show who is expected to
+use AI-DLC. The pull request lists these people under _Confirm eligibility and start date_ or _Confirm
+returning members_. Anyone left as `false` isn't counted in the adoption figures until someone corrects the roster.
+
+- **Editing:** change the roster on the pull request's branch, `aidlc-usage/roster-review`. Later runs only
+  add to it. They keep your edits and don't bring back people you removed from that pull request. Running a
+  month again rewrites that month's section of the description, so put notes above it or in a comment.
+- **Changes that don't fit:** if the pull request is older than the roster on `main`, or lists someone twice, a
+  change may not fit. It is then listed under _Check by hand_ and the other changes still go ahead.
+- **One pull request:** a later month is added to the pull request if it is still open. Running a month again
+  after you closed its pull request doesn't propose the same changes again.
+- **People who aren't on the team:** keep them with `eligible_for_adoption: false`. If you delete them, they
+  are proposed again in a later month when they commit.
+- **Months without changes** leave only a workflow summary, including members with no commits.
+- **What counts:** commits by when they were merged, by author. Merge commits, bots and `Co-authored-by` lines
+  don't count, as in the usage report. Git doesn't record when a commit was pushed, so work pushed straight to
+  `main` goes by its commit dates. If it was pushed in a later month, it can be missed or counted in the wrong month.
+- **Checks on the pull request:** with the default token, GitHub waits for someone with write access to choose
+  **Approve workflows to run**. Pass a GitHub App token as `token` to avoid that.
+
+| Input     | Default        | Description                                                          |
+| --------- | -------------- | -------------------------------------------------------------------- |
+| `path`    | `.`            | Checked-out repository, on its default branch and with full history. |
+| `month`   | Last month     | Completed month to review, as `YYYY-MM` in UTC.                      |
+| `dry-run` | `false`        | Only write the workflow summary, without calling the GitHub API.     |
+| `token`   | `github.token` | Needs `contents: write` and `pull-requests: write`.                  |
+
+Output: `pull-request-url`, the open roster pull request, or empty when there is none.
+
+To preview a review locally, run `node src/roster-cli.ts --repo <path>`. It writes `summary.md` and sends nothing.
 
 ### Troubleshooting
 
@@ -480,6 +534,11 @@ The reporter treats the repository it reads as untrusted input.
   the process can read only its own source, the repository and the roster, and can write only to the
   output directory.
 
+The optional [monthly roster review](#step-5-review-the-roster-every-month-optional) is a separate action with
+its own permissions. It reads commit authors and dates across the repository, but no file other than the roster.
+It uses the GitHub API to look up accounts, and writes only `.aidlc-usage/team.json` on its own branch, for you
+to merge. Its pull request and summary show names and email addresses to anyone who can read the repository.
+
 See [SECURITY.md](SECURITY.md). Reports include developer names and emails from git history, and are
 visible to anyone who can read the repository's Actions artifacts. Treat your AI-DLC repository as
 confidential: its committed audit records contain prompts.
@@ -496,6 +555,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
   - `report.ts`: assembling the report;
   - `output.ts`: CSV, JSON and safe writes;
   - `cli.ts`: the command line;
+  - `roster-*.ts`, `commits.ts`, `json-edit.ts`: the monthly roster review;
   - `index.ts`: the public API.
 - **Commit checks:** husky runs commitlint on commit messages locally, and CI checks the PR title with `amannn/action-semantic-pull-request`.
 - **Merging:** PRs are squash-merged with Conventional Commit titles.

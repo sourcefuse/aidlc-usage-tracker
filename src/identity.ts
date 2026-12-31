@@ -114,7 +114,9 @@ function parseMembership(value: unknown, location: string): MembershipInterval {
     throw new Error(`${location} has an unknown field "${unknown}" (use ${MEMBERSHIP_FIELDS.join(", ")}).`);
   }
   const { role, eligible_for_adoption, from, until } = value as Record<string, unknown>;
-  if (typeof role !== "string" || !role.trim()) throw new Error(`${location}.role must be a non-empty string.`);
+  if (role !== undefined && (typeof role !== "string" || !role.trim())) {
+    throw new Error(`${location}.role must be a non-empty string when present.`);
+  }
   if (typeof eligible_for_adoption !== "boolean") {
     throw new Error(`${location}.eligible_for_adoption must be true or false.`);
   }
@@ -123,7 +125,12 @@ function parseMembership(value: unknown, location: string): MembershipInterval {
     throw new Error(`${location}.until must be a valid UTC date (YYYY-MM-DD).`);
   }
   if (until !== undefined && until <= from) throw new Error(`${location}.until must be after .from.`);
-  return { role: role.trim(), eligible_for_adoption, from, ...(until === undefined ? {} : { until }) };
+  return {
+    ...(role === undefined ? {} : { role: role.trim() }),
+    eligible_for_adoption,
+    from,
+    ...(until === undefined ? {} : { until }),
+  };
 }
 
 /**

@@ -27,6 +27,12 @@ Source layout:
 | `src/report.ts`              | Assembles intents, developers and audit-file rows                                                 |
 | `src/output.ts`              | CSV/JSON rendering and safe writes                                                                |
 | `src/cli.ts`, `src/index.ts` | CLI entry point and public API                                                                    |
+| `src/commits.ts`             | Roster review: who authored the commits merged in a month                                         |
+| `src/roster-review.ts`       | Roster review: compares those authors with the roster and adds the proposals to it                |
+| `src/json-edit.ts`           | Roster review: appends to a JSON file without reformatting the rest                               |
+| `src/roster-markdown.ts`     | Roster review: renders the pull request description and workflow summary                          |
+| `src/roster-pull-request.ts` | The **only** code that uses the network: opens or updates the roster pull request                 |
+| `src/roster-cli.ts`          | Roster review: CLI entry point, run by `roster-review/action.yml`                                 |
 
 Every `.ts` file starts with the SourceFuse copyright and `SPDX-License-Identifier: MIT` header. A test enforces this.
 
